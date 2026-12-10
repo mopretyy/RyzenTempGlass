@@ -11,6 +11,9 @@ public sealed class AppSettings
 {
     public const string DefaultRyzenAdjPath = @"D:\App\RyzenAdj";
 
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal string? StoragePath { get; set; }
+
     public string RyzenAdjPath { get; set; } = DefaultRyzenAdjPath;
     public bool WidgetEnabled { get; set; } = true;
     // Legacy WidgetTopMost in old JSON is intentionally ignored: v3 is desktop-only.
@@ -64,7 +67,7 @@ public sealed class AppSettings
 
     public void Save(string? customPath = null)
     {
-        var path = customPath ?? SettingsFilePath;
+        var path = customPath ?? StoragePath ?? SettingsFilePath;
         var dir = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(dir))
             Directory.CreateDirectory(dir);

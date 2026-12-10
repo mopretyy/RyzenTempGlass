@@ -14,7 +14,7 @@ static class Program
     const string ActivateEventName = @"Local\RyzenTempGlass_ActivateEvent_mopretyy";
 
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
     {
         if (!IsAdministrator())
         {
@@ -45,7 +45,8 @@ static class Program
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
 
         using var activateEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ActivateEventName);
-        using var ctx = new TrayApplicationContext(activateEvent);
+        string? captureOutput = args.Length == 2 && args[0] == "--capture" ? System.IO.Path.GetFullPath(args[1]) : null;
+        using var ctx = new TrayApplicationContext(activateEvent, captureOutput);
         Application.Run(ctx);
     }
 
@@ -67,15 +68,15 @@ sealed class TrayApplicationContext : ApplicationContext
     readonly SynchronizationContext _uiContext;
     bool _exiting;
 
-    public TrayApplicationContext(EventWaitHandle activateEvent)
+    public TrayApplicationContext(EventWaitHandle activateEvent, string? captureOutput = null)
     {
         var winFormsContext = new WindowsFormsSynchronizationContext();
         SynchronizationContext.SetSynchronizationContext(winFormsContext);
         _uiContext = winFormsContext;
 
-        var settings = AppSettings.Load();
+        var settings = captureOutput == null ? AppSettings.Load() : WindowsCapture.CreateSettings(captureOutput);
         _controller = new RyzenController(settings);
-        _controller.RestoreActiveProfile();
+        if (captureOutput == null) _controller.RestoreActiveProfile();
 
         _mainWindow = new GlassWindow(_controller, ResetWidgetPosition, ExitApplication);
         _widgetForm = new DesktopWidgetForm(_controller, () => { ShowMainWindow(); _mainWindow.OpenAppearance(); }, ExitApplication);
@@ -93,6 +94,8 @@ sealed class TrayApplicationContext : ApplicationContext
         _mainWindow.Show();
         if (settings.WidgetEnabled)
             _widgetForm.Show();
+        if (captureOutput != null)
+            WindowsCapture.Run(captureOutput, _mainWindow, _widgetForm, _trayManager, _controller, ExitApplication);
     }
 
     void ShowMainWindow()

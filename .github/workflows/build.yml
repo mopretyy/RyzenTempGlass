@@ -10,30 +10,51 @@ on:
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
+        with:
+          fetch-depth: 0
       - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-
+      - name: Capture v2 before surfaces on Windows
+        shell: pwsh
+        run: ./scripts/Capture-Baseline.ps1
       - name: Restore
         run: dotnet restore RyzenTempGlass.csproj -r win-x64
-
       - name: Build (Release)
         run: dotnet build RyzenTempGlass.csproj -c Release -r win-x64 --no-restore
-
       - name: Run unit tests
-        run: dotnet test tests/RyzenTempGlass.Tests/RyzenTempGlass.Tests.csproj -c Release -r win-x64
-
+        run: dotnet test tests/RyzenTempGlass.Tests/RyzenTempGlass.Tests.csproj -c Release -r win-x64 --logger "trx;LogFileName=tests.trx" --results-directory review/test-results
       - name: Publish single-file
         run: dotnet publish RyzenTempGlass.csproj -c Release -r win-x64 --no-restore -p:PublishSingleFile=true --self-contained false -o dist
-
-      - name: Upload artifact
+      - name: Capture all v3 surfaces and desktop-layer smoke
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "$PWD/dist/Ryzen Temp.exe" -ArgumentList "--capture `"$PWD/review`"" -PassThru
+          if (!$p.WaitForExit(150000)) { Stop-Process -Id $p.Id -Force; throw "GUI capture timed out" }
+          if (!(Test-Path review/capture-success.txt)) {
+            Get-Content review/capture-failure.txt -ErrorAction SilentlyContinue
+            Get-Content review/smoke-checks.txt -ErrorAction SilentlyContinue
+            throw "Windows GUI smoke failed"
+          }
+          Get-Content review/smoke-checks.txt
+          Get-FileHash "dist/Ryzen Temp.exe" -Algorithm SHA256 | Format-List | Out-File review/SHA256.txt
+          # Fixture code is not hardware proof; retain screenshots/logs, not transient fixture inputs.
+          Remove-Item review/fixture,review/fixture-settings.json -Recurse -Force -ErrorAction SilentlyContinue
+      - name: Upload executable
         uses: actions/upload-artifact@v4
         with:
           name: RyzenTempGlass-win-x64
-          path: dist/
+          path: dist/Ryzen Temp.exe
+          if-no-files-found: error
+      - name: Upload Windows screenshots and checks
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: RyzenTempGlass-windows-review
+          path: review/
           if-no-files-found: error
