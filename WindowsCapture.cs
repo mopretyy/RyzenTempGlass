@@ -60,8 +60,10 @@ internal static class WindowsCapture
             foreach (string key in new[] { "2", "0", "1", "3" })
             {
                 await Click(menu, "mode-" + key);
+                if (controller.IsBusy) Shot("after-pending-widget-" + key, new Rectangle(widget.DesktopScreenPosition, widget.Size));
                 await Wait(() => !controller.IsBusy && controller.ActiveProfile == key, $"Main menu {key} → PowerShell fixture → state");
                 Shot("after-mode-" + key, menu.Bounds);
+                Shot("after-mode-widget-" + key, new Rectangle(widget.DesktopScreenPosition, widget.Size));
             }
             await Click(menu, "restore");
             await Wait(() => !controller.IsBusy && controller.ActiveProfile == null, "R restore through main menu");
@@ -156,12 +158,24 @@ internal static class WindowsCapture
             ClickMouse(position.X + 134, position.Y + 30);
             await Wait(() => !controller.IsBusy && controller.ActiveProfile == "2", "Native Balance circle applies fixture");
             SetCursorPos(position.X + 268, position.Y + 30);
+            var dragBounds = new Rectangle(position.X - 10, position.Y - 10, widget.Width + 44, widget.Height + 40);
+            Shot("after-drag-000", dragBounds);
             mouse_event(2, 0, 0, 0, UIntPtr.Zero);
             await Task.Delay(100);
-            SetCursorPos(position.X + 292, position.Y + 50);
-            await Task.Delay(150);
+            for (int frame = 1; frame <= 16; frame++)
+            {
+                SetCursorPos(position.X + 268 + (int)Math.Round(24 * frame / 16d),
+                    position.Y + 30 + (int)Math.Round(20 * frame / 16d));
+                await Task.Delay(100);
+                Shot("after-drag-" + frame.ToString("000"), dragBounds);
+            }
+            int heldPresents = widget.PresentCount;
+            await Task.Delay(2400); // Cross a maintenance tick with the mouse still held.
+            Check(widget.PresentCount == heldPresents, "Held drag never swaps the wallpaper surface on a timer");
+            Shot("after-drag-held", dragBounds);
             mouse_event(4, 0, 0, 0, UIntPtr.Zero);
             await Task.Delay(300);
+            Shot("after-drag-dropped", dragBounds);
             Check(widget.DesktopScreenPosition == new Point(position.X + 24, position.Y + 20), "Capsule label drag moves widget");
             Check(controller.Settings.WidgetX == widget.DesktopScreenPosition.X && controller.Settings.WidgetY == widget.DesktopScreenPosition.Y, "Drag coordinates persisted");
             Check(widget.LastPresentError == 0, "No native present errors after drag");
@@ -171,6 +185,19 @@ internal static class WindowsCapture
             Check(controller.ActiveProfile == beforePauseProfile, "Resource pause never changes CPU profile");
             widget.SetResourcePause(false);
             Check(widget.Visible, "Resource resume shows enabled widget");
+            using (var fullscreen = new Form { FormBorderStyle = FormBorderStyle.None,
+                StartPosition = FormStartPosition.Manual, Bounds = screen, ShowInTaskbar = false,
+                BackColor = Color.FromArgb(28, 27, 33) })
+            {
+                fullscreen.Show(); fullscreen.Activate();
+                await Task.Delay(200);
+                Check(DesktopLoadMonitor.IsFullscreen, "Real borderless foreground window detected as fullscreen");
+                controller.UpdateSettings(s => s.PauseWidgetUnderLoad = true);
+                await Wait(() => widget.ResourcePaused && !widget.Visible, "Fullscreen automatically pauses widget");
+                Check(controller.ActiveProfile == beforePauseProfile, "Automatic fullscreen pause preserves CPU profile");
+                controller.UpdateSettings(s => s.PauseWidgetUnderLoad = false);
+                Check(widget.Visible && !widget.ResourcePaused, "Opting out resumes widget immediately");
+            }
             position = widget.DesktopScreenPosition;
             point = new Point(position.X + 134, position.Y + 30);
             SetCursorPos(0, 0);
@@ -227,6 +254,7 @@ internal static class WindowsCapture
             var timer = Stopwatch.StartNew();
             while (!menu.IsUiReady && timer.Elapsed < TimeSpan.FromSeconds(40)) await Task.Delay(100);
             if (!menu.IsUiReady || !controller.PreviewOnly) throw new InvalidOperationException("Preview not ready/safe");
+            controller.UpdateSettings(s => s.PauseWidgetUnderLoad = false); // Deterministic CI screenshots, not a game.
             foreach (var key in new[] { "0", "1", "2", "3", "R" })
             {
                 var r = await controller.ApplyProfileAsync(key);
