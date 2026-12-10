@@ -1,41 +1,37 @@
-# Ryzen Temp Glass
+# Ryzen Temp Glass (v2)
 
-WinForms + WebView2 "glass" widget for monitoring and tuning a Ryzen CPU/APU on Windows
-(reads telemetry, shows a frosted-glass overlay UI, drives RyzenAdj / power plans).
+Компактное Windows-приложение на .NET 10 (WinForms + WebView2) для быстрого переключения профилей питания и термолимитов Ryzen (`Ryzen Temp Menu.ps1`).
 
-## Stack
+## Возможности v2
 
-- .NET 10 (`net10.0-windows`, `win-x64`), WinForms
-- WebView2 (Edge) hosting the UI — the HTML is embedded into the assembly
-- `System.Management` (WMI) for CPU/platform data
-- The app self-elevates (UAC) on start, because sensor reads and RyzenAdj need admin rights
+- **4 режима + сброс (`R`)**: `0` Автономный, `1` Тихий (`60°`), `2` Баланс (`75°`), `3` Мощный (`95°`) и возврат прежнего плана.
+- **Чистый тёмный минимализм** без лишних визуальных эффектов.
+- **Системный трей**: левый или правый клик открывает компактное тёмное меню с выбором режима в 1 клик, переключателем виджета, открытием окна и выходом. Закрытие главного окна (`×` / `Esc`) сворачивает его в трей.
+- **Плавающий виджет на рабочий стол**: компактная панель с 4 кнопками, перетаскивается мышкой (позиция и состояние вкл/выкл сохраняются).
+- **Настройки** в `%AppData%\RyzenTempGlass\settings.json`: путь к папке `RyzenAdj` (по умолчанию `D:\App\RyzenAdj`), включение и режим «поверх всех окон» для виджета.
+- **Надёжность**: таймаут PowerShell 60 сек с принудительным завершением дерева процессов при зависании, проверка наличия скрипта, защита от запуска второго экземпляра.
 
-## Layout
+## Структура
 
-| Path | Purpose |
+| Файл | Назначение |
 |---|---|
-| `Program.cs` | Entire app logic: entry point, UAC elevation, `GlassWindow`, sensors, RyzenAdj calls, WebView2 host, JS bridge |
-| `ui/index.html` | The whole UI (HTML/CSS/JS), embedded as a resource |
-| `app.manifest` | Requested execution level / DPI awareness |
-| `CPU.ico` | App icon |
-| `RyzenTempGlass.csproj` | Project + NuGet references |
-| `dist/` | **Prebuilt, ready-to-run output** (not source) — exe, pdb, WebView2 loader + runtimes |
+| `Program.cs` | Точка входа, UAC, single-instance и `TrayApplicationContext` |
+| `AppSettings.cs` | Загрузка/сохранение `%AppData%\RyzenTempGlass\settings.json`, проверка координат |
+| `RyzenController.cs` | Движок переключения профилей и чтения текущего плана |
+| `GlassWindow.cs` | Главное окно WebView2 и мост с интерфейсом |
+| `DesktopWidgetForm.cs` | Плавающий виджет на рабочий стол |
+| `TrayManager.cs` | Иконка в трее и тёмное меню |
+| `IconHelper.cs` | Загрузка встроенной `CPU.ico` |
+| `ui/index.html` | Интерфейс главного окна и настроек |
+| `build.bat` | Локальная сборка `win-x64` в `dist\` |
+| `.github/workflows/build.yml` | Сборка и unit-тесты на GitHub Actions (`windows-latest`) |
 
-## Build
+## Сборка на Windows
+
+Запусти `build.bat` или вручную:
 
 ```powershell
-dotnet build -c Release -r win-x64
-dotnet publish -c Release -r win-x64 -p:PublishSingleFile=true -o dist
+dotnet publish RyzenTempGlass.csproj -c Release -r win-x64 -p:PublishSingleFile=true --self-contained false -o dist
 ```
 
-Requires the .NET 10 SDK, Windows, and the WebView2 Runtime installed on the machine.
-Output assembly name is `Ryzen Temp.exe`.
-
-## Runtime notes (hard-coded paths)
-
-`GlassWindow` expects an external RyzenAdj installation on disk:
-
-- `D:\App\RyzenAdj`
-- `D:\App\RyzenAdj\Ryzen Control Classic`
-
-Those absolute paths are baked into `Program.cs` and will need changing for another machine.
+Требуется [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) и WebView2 Runtime. Готовый файл — `dist\Ryzen Temp.exe`.

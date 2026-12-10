@@ -6,200 +6,403 @@
 <title>Ryzen Temp</title>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#111113;
+  --surface:#1a1a1e;
+  --surface-hover:#222227;
+  --border:rgba(255,255,255,.08);
+  --border-strong:rgba(255,255,255,.15);
+  --text:#f4f4f6;
+  --muted:#8e8e98;
+  --dim:#5c5c66;
+}
 html,body{
   width:100%;height:100%;overflow:hidden;
-  font-family:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;
+  background:var(--bg);
+  color:var(--text);
+  font-family:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;
   -webkit-font-smoothing:antialiased;
   user-select:none;cursor:default;
 }
 body{
-  background:#0e0e11;
-  color:#f5f5f7;
   display:flex;flex-direction:column;
+  border:1px solid rgba(255,255,255,.07);
 }
 
-#ambient{position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.5}
-#ambient i{
-  position:absolute;display:block;border-radius:50%;
-  filter:blur(70px);
-  transition:background 1.2s ease;
-}
-#ambient i:nth-child(1){width:300px;height:300px;left:-70px;top:-90px;
-  background:var(--amb-a,#4a4a6a);animation:drift1 26s ease-in-out infinite}
-#ambient i:nth-child(2){width:260px;height:260px;right:-80px;bottom:-70px;
-  background:var(--amb-b,#3a4a66);animation:drift2 32s ease-in-out infinite}
-@keyframes drift1{0%,100%{transform:translate(0,0)}50%{transform:translate(26px,18px)}}
-@keyframes drift2{0%,100%{transform:translate(0,0)}50%{transform:translate(-22px,-16px)}}
-
+/* Top bar */
 #bar{
-  position:relative;z-index:2;flex:0 0 auto;
-  height:44px;display:flex;align-items:center;
-  padding:0 8px 0 18px;
+  flex:0 0 46px;
+  display:flex;align-items:center;gap:8px;
+  padding:0 10px 0 18px;
 }
-#bar .title{
-  flex:1;font-size:12.5px;font-weight:600;letter-spacing:.3px;
-  color:rgba(255,255,255,.5);
+.brand{
+  display:flex;align-items:center;gap:9px;
+  min-width:0;flex:1;
 }
-.winbtn{
-  width:34px;height:30px;border:0;border-radius:8px;background:transparent;
-  color:rgba(255,255,255,.55);cursor:default;
+.status-dot{
+  width:7px;height:7px;border-radius:50%;flex:0 0 auto;
+  background:var(--dim);
+  transition:background .25s ease,box-shadow .25s ease;
+}
+.brand-title{
+  font-size:13px;font-weight:600;letter-spacing:-.01em;
+  color:var(--text);
+}
+.active-pill{
+  font-size:11.5px;font-weight:500;
+  color:var(--muted);
+  background:rgba(255,255,255,.045);
+  border:1px solid rgba(255,255,255,.06);
+  border-radius:999px;
+  padding:2px 8px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  transition:color .2s ease,border-color .2s ease,background .2s ease;
+}
+.bar-actions{
+  display:flex;align-items:center;gap:2px;
+}
+.icon-btn{
+  width:30px;height:30px;border:0;border-radius:8px;
+  background:transparent;color:var(--muted);
   display:flex;align-items:center;justify-content:center;
-  transition:background .18s ease,color .18s ease;
+  cursor:default;
+  transition:background .15s ease,color .15s ease;
 }
-.winbtn svg{width:11px;height:11px;stroke:currentColor;stroke-width:1.5;
-  stroke-linecap:round;fill:none}
-.winbtn:hover{background:rgba(255,255,255,.09);color:#fff}
-#btn-close:hover{background:#c42b1c;color:#fff}
+.icon-btn svg{
+  width:14px;height:14px;stroke:currentColor;stroke-width:1.6;
+  fill:none;stroke-linecap:round;stroke-linejoin:round;
+}
+.icon-btn:hover{background:rgba(255,255,255,.07);color:var(--text)}
+.icon-btn.on{color:#f4f4f6;background:rgba(255,255,255,.08)}
+.icon-btn.close:hover{background:rgba(239,68,68,.2);color:#ff6b6b}
+
+/* Main view */
+#main-view{
+  flex:1 1 auto;
+  display:flex;flex-direction:column;
+  padding:4px 18px 18px;
+  gap:12px;
+  min-height:0;
+}
+
+#script-warn{
+  display:none;align-items:center;justify-content:space-between;gap:10px;
+  padding:9px 12px;border-radius:11px;
+  background:rgba(245,158,11,.1);
+  border:1px solid rgba(245,158,11,.25);
+  font-size:12px;color:#fcd34d;
+}
+#script-warn.show{display:flex}
+#script-warn button{
+  flex:0 0 auto;border:0;border-radius:7px;
+  padding:4px 10px;font-family:inherit;font-size:11.5px;font-weight:600;
+  background:rgba(245,158,11,.2);color:#fde68a;cursor:default;
+}
+#script-warn button:hover{background:rgba(245,158,11,.32)}
 
 #grid{
-  position:relative;z-index:2;flex:1 1 auto;
+  flex:1 1 auto;
   display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;
-  gap:12px;padding:2px 18px 0;
+  gap:10px;
+  min-height:0;
 }
 .mode{
   position:relative;overflow:hidden;
-  border-radius:18px;
-  background:rgba(255,255,255,.045);
-  border:1px solid rgba(255,255,255,.08);
-  backdrop-filter:blur(18px) saturate(1.3);
-  -webkit-backdrop-filter:blur(18px) saturate(1.3);
-  box-shadow:0 1px 0 rgba(255,255,255,.07) inset,0 6px 18px rgba(0,0,0,.28);
+  border-radius:14px;
+  background:var(--surface);
+  border:1px solid var(--border);
   padding:14px 15px;
   display:flex;flex-direction:column;justify-content:space-between;
-  cursor:default;
-  transition:
-    transform .42s cubic-bezier(.22,1.2,.36,1),
-    background .3s ease,
-    border-color .3s ease,
-    box-shadow .3s ease;
-}
-.mode::after{
-  content:'';position:absolute;top:0;left:14px;right:14px;height:1px;
-  background:linear-gradient(90deg,transparent,rgba(255,255,255,.22),transparent);
-  pointer-events:none;
+  transition:background .18s ease,border-color .18s ease,transform .15s ease,opacity .18s ease;
 }
 .mode:hover{
-  background:rgba(255,255,255,.075);
-  border-color:rgba(255,255,255,.14);
-  transform:translateY(-2px);
+  background:var(--surface-hover);
+  border-color:var(--border-strong);
 }
-.mode:active{transform:translateY(0) scale(.985);transition-duration:.1s}
-.mode.off{opacity:.4;pointer-events:none}
-
-.mode .num{
-  width:24px;height:24px;border-radius:7px;
-  display:flex;align-items:center;justify-content:center;
-  font-size:11.5px;font-weight:700;
-  background:rgba(255,255,255,.08);color:rgba(255,255,255,.5);
-  transition:background .35s ease,color .35s ease,box-shadow .35s ease;
-}
-.mode .name{
-  font-size:15px;font-weight:600;letter-spacing:-.2px;color:#fff;
-}
-.mode .note{
-  font-size:11.5px;color:rgba(255,255,255,.42);margin-top:2px;
-  letter-spacing:.1px;
-}
-.mode .top{display:flex;align-items:center;justify-content:space-between}
+.mode:active{transform:scale(.985)}
+.mode.off{opacity:.42;pointer-events:none}
 
 .mode[data-k="0"]{--c:52,199,89}
-.mode[data-k="1"]{--c:100,210,255}
-.mode[data-k="2"]{--c:191,160,255}
-.mode[data-k="3"]{--c:255,159,100}
-.mode.on{
-  background:rgba(var(--c),.14);
-  border-color:rgba(var(--c),.5);
-  box-shadow:0 1px 0 rgba(255,255,255,.1) inset,0 6px 22px rgba(var(--c),.16);
-}
-.mode.on .num{background:rgba(var(--c),.9);color:#101013;
-  box-shadow:0 0 12px rgba(var(--c),.5)}
-.mode.on .note{color:rgba(var(--c),.85)}
+.mode[data-k="1"]{--c:90,200,250}
+.mode[data-k="2"]{--c:167,139,250}
+.mode[data-k="3"]{--c:251,146,60}
 
-.mode .tick{
-  width:18px;height:18px;opacity:0;transform:scale(.4);
-  transition:opacity .3s ease,transform .45s cubic-bezier(.22,1.4,.36,1);
+.mode .top{
+  display:flex;align-items:center;justify-content:space-between;
 }
-.mode .tick svg{width:18px;height:18px;stroke:rgb(var(--c));stroke-width:2.2;
-  fill:none;stroke-linecap:round;stroke-linejoin:round}
-.mode.on .tick{opacity:1;transform:scale(1)}
+.mode .key-badge{
+  width:22px;height:22px;border-radius:6px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:11px;font-weight:600;
+  background:rgba(255,255,255,.06);
+  color:var(--muted);
+  transition:background .2s ease,color .2s ease;
+}
+.mode .check{
+  width:16px;height:16px;opacity:0;transform:scale(.7);
+  transition:opacity .2s ease,transform .2s ease;
+}
+.mode .check svg{
+  width:16px;height:16px;stroke:rgb(var(--c));stroke-width:2.2;
+  fill:none;stroke-linecap:round;stroke-linejoin:round;
+}
+.mode .name{
+  font-size:15px;font-weight:600;letter-spacing:-.015em;
+  color:var(--text);
+}
+.mode .note{
+  font-size:12px;color:var(--muted);margin-top:2px;
+}
+
+.mode.on{
+  background:rgba(var(--c),.11);
+  border-color:rgba(var(--c),.45);
+}
+.mode.on .key-badge{
+  background:rgb(var(--c));
+  color:#0c0c0e;
+}
+.mode.on .note{
+  color:rgba(var(--c),.9);
+}
+.mode.on .check{
+  opacity:1;transform:scale(1);
+}
 
 .mode .spin{
   position:absolute;inset:0;display:none;
   align-items:center;justify-content:center;
-  background:rgba(14,14,17,.45);backdrop-filter:blur(2px);
+  background:rgba(17,17,19,.62);
 }
 .mode.wait .spin{display:flex}
 .spin i{
-  width:20px;height:20px;border-radius:50%;
-  border:2px solid rgba(255,255,255,.18);
-  border-top-color:rgba(255,255,255,.85);
+  width:18px;height:18px;border-radius:50%;
+  border:2px solid rgba(255,255,255,.16);
+  border-top-color:#fff;
   animation:spin .7s linear infinite;
 }
 @keyframes spin{to{transform:rotate(360deg)}}
 
-#foot{
-  position:relative;z-index:2;flex:0 0 auto;
-  padding:12px 18px 16px;
-}
+/* Bottom restore button */
 #restore{
-  width:100%;height:44px;border-radius:14px;
-  border:1px solid rgba(255,255,255,.08);
-  background:rgba(255,255,255,.04);
-  backdrop-filter:blur(18px) saturate(1.3);
-  -webkit-backdrop-filter:blur(18px) saturate(1.3);
-  color:rgba(255,255,255,.62);
-  font-family:inherit;font-size:13.5px;font-weight:500;
+  flex:0 0 42px;
+  width:100%;border-radius:12px;
+  border:1px solid var(--border);
+  background:var(--surface);
+  color:var(--muted);
+  font-family:inherit;font-size:13px;font-weight:500;
   display:flex;align-items:center;justify-content:center;gap:8px;
   cursor:default;
-  transition:transform .42s cubic-bezier(.22,1.2,.36,1),
-             background .25s ease,color .25s ease,border-color .25s ease;
+  transition:background .15s ease,color .15s ease,border-color .15s ease,transform .12s ease;
 }
-#restore svg{width:14px;height:14px;stroke:currentColor;stroke-width:1.7;
-  fill:none;stroke-linecap:round;stroke-linejoin:round}
+#restore svg{
+  width:14px;height:14px;stroke:currentColor;stroke-width:1.65;
+  fill:none;stroke-linecap:round;stroke-linejoin:round;
+}
 #restore:hover:not(:disabled){
-  background:rgba(255,255,255,.075);color:#fff;border-color:rgba(255,255,255,.14);
+  background:var(--surface-hover);color:var(--text);border-color:var(--border-strong);
 }
-#restore:active:not(:disabled){transform:scale(.99);transition-duration:.1s}
-#restore:disabled{opacity:.4}
+#restore:active:not(:disabled){transform:scale(.99)}
+#restore:disabled{opacity:.42}
+.kbd{
+  font-size:10.5px;font-weight:600;
+  padding:1px 6px;border-radius:5px;
+  background:rgba(255,255,255,.06);
+  color:var(--dim);
+}
 
+/* Settings drawer */
+#settings-view{
+  position:fixed;inset:46px 0 0 0;z-index:20;
+  background:var(--bg);
+  padding:6px 18px 18px;
+  display:none;flex-direction:column;gap:14px;
+}
+#settings-view.open{display:flex}
+.set-head{
+  display:flex;align-items:center;justify-content:space-between;
+}
+.set-title{
+  font-size:14px;font-weight:600;color:var(--text);
+}
+.back-btn{
+  border:1px solid var(--border);border-radius:8px;
+  background:var(--surface);color:var(--text);
+  padding:5px 11px;font-family:inherit;font-size:12px;font-weight:500;
+  cursor:default;
+}
+.back-btn:hover{background:var(--surface-hover);border-color:var(--border-strong)}
+
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font-size:12px;font-weight:500;color:var(--muted)}
+.path-row{display:flex;gap:8px}
+.path-row input{
+  flex:1;min-width:0;height:34px;border-radius:9px;
+  border:1px solid var(--border);background:var(--surface);
+  color:var(--text);padding:0 10px;
+  font-family:inherit;font-size:12.5px;outline:none;
+}
+.path-row input:focus{border-color:rgba(255,255,255,.28)}
+.btn-sec{
+  height:34px;padding:0 12px;border-radius:9px;
+  border:1px solid var(--border);background:var(--surface);
+  color:var(--text);font-family:inherit;font-size:12px;font-weight:500;
+  cursor:default;
+}
+.btn-sec:hover{background:var(--surface-hover);border-color:var(--border-strong)}
+.path-hint{font-size:11.5px;color:var(--muted)}
+.path-hint.ok{color:#4ade80}
+.path-hint.bad{color:#f87171}
+
+.toggle-list{
+  display:flex;flex-direction:column;
+  border:1px solid var(--border);border-radius:12px;
+  background:var(--surface);overflow:hidden;
+}
+.toggle-row{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:11px 13px;
+}
+.toggle-row + .toggle-row{border-top:1px solid var(--border)}
+.toggle-row .t-title{font-size:13px;font-weight:500;color:var(--text)}
+.toggle-row .t-sub{font-size:11.5px;color:var(--muted);margin-top:1px}
+
+.switch{
+  position:relative;width:36px;height:20px;flex:0 0 auto;
+  border-radius:999px;border:0;
+  background:rgba(255,255,255,.14);
+  transition:background .18s ease;
+  cursor:default;
+}
+.switch::after{
+  content:'';position:absolute;top:2px;left:2px;
+  width:16px;height:16px;border-radius:50%;
+  background:#fff;transition:transform .18s ease;
+}
+.switch.on{background:#34c759}
+.switch.on::after{transform:translateX(16px)}
+
+.set-actions{
+  margin-top:auto;
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+}
+.btn-primary{
+  height:36px;padding:0 16px;border-radius:9px;border:0;
+  background:#f4f4f6;color:#111113;
+  font-family:inherit;font-size:12.5px;font-weight:600;
+  cursor:default;
+}
+.btn-primary:hover{background:#fff}
+.btn-danger-link{
+  border:0;background:transparent;color:var(--muted);
+  font-family:inherit;font-size:12px;padding:6px 4px;cursor:default;
+}
+.btn-danger-link:hover{color:#f87171}
+
+/* Toast */
 #toast{
-  position:fixed;left:18px;right:18px;bottom:16px;z-index:10;
-  border-radius:13px;padding:11px 14px;
-  font-size:12.5px;line-height:1.35;
-  background:rgba(32,32,38,.92);
-  border:1px solid rgba(255,255,255,.1);
-  backdrop-filter:blur(26px) saturate(1.5);
-  -webkit-backdrop-filter:blur(26px) saturate(1.5);
-  box-shadow:0 10px 30px rgba(0,0,0,.5);
-  color:rgba(255,255,255,.85);
-  opacity:0;transform:translateY(14px);pointer-events:none;
-  transition:opacity .28s ease,transform .42s cubic-bezier(.22,1.2,.36,1);
+  position:fixed;left:18px;right:18px;bottom:18px;z-index:30;
+  border-radius:11px;padding:10px 13px;
+  font-size:12px;line-height:1.35;
+  background:#202026;
+  border:1px solid rgba(255,255,255,.12);
+  box-shadow:0 12px 32px rgba(0,0,0,.55);
+  color:var(--text);
+  opacity:0;transform:translateY(10px);pointer-events:none;
+  transition:opacity .2s ease,transform .22s ease;
 }
 #toast.show{opacity:1;transform:translateY(0)}
-#toast.bad{background:rgba(58,22,22,.94);border-color:rgba(255,69,58,.35)}
+#toast.bad{background:#2c1618;border-color:rgba(248,113,113,.35);color:#fecaca}
 </style>
 </head>
 <body>
 
-<div id="ambient"><i></i><i></i></div>
-
 <div id="bar" onmousedown="drag(event)">
-  <span class="title">Ryzen Temp</span>
-  <button class="winbtn" id="btn-min" onclick="send({cmd:'minimize'})" title="Свернуть">
-    <svg viewBox="0 0 12 12"><path d="M2 6h8"/></svg>
-  </button>
-  <button class="winbtn" id="btn-close" onclick="send({cmd:'close'})" title="Закрыть">
-    <svg viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>
+  <div class="brand">
+    <span class="status-dot" id="status-dot"></span>
+    <span class="brand-title">Ryzen Temp</span>
+    <span class="active-pill" id="active-pill">Не выбран</span>
+  </div>
+  <div class="bar-actions">
+    <button class="icon-btn" id="btn-widget" onclick="toggleWidget()" title="Виджет на рабочем столе">
+      <svg viewBox="0 0 16 16">
+        <rect x="2" y="5" width="12" height="6" rx="2"/>
+        <path d="M5 8h.01M8 8h.01M11 8h.01"/>
+      </svg>
+    </button>
+    <button class="icon-btn" id="btn-settings" onclick="openSettings()" title="Настройки">
+      <svg viewBox="0 0 16 16">
+        <circle cx="8" cy="8" r="2.2"/>
+        <path d="M8 1.8v1.4M8 12.8v1.4M2.9 4.9l1.2.7M11.9 10.4l1.2.7M1.8 8h1.4M12.8 8h1.4M2.9 11.1l1.2-.7M11.9 5.6l1.2-.7"/>
+      </svg>
+    </button>
+    <button class="icon-btn" id="btn-min" onclick="send({cmd:'minimize'})" title="Свернуть">
+      <svg viewBox="0 0 16 16"><path d="M3.5 8h9"/></svg>
+    </button>
+    <button class="icon-btn close" id="btn-close" onclick="send({cmd:'closeToTray'})" title="Скрыть в трей">
+      <svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+    </button>
+  </div>
+</div>
+
+<div id="main-view">
+  <div id="script-warn">
+    <span>Скрипт не найден по указанному пути</span>
+    <button onclick="openSettings()">Указать папку</button>
+  </div>
+
+  <div id="grid"></div>
+
+  <button id="restore" onclick="apply('R')">
+    <svg viewBox="0 0 16 16">
+      <path d="M3.2 8a4.8 4.8 0 1 1 1.5 3.5"/>
+      <path d="M3.2 4.6V8h3.4"/>
+    </svg>
+    <span>Вернуть прежний план</span>
+    <span class="kbd">R</span>
   </button>
 </div>
 
-<div id="grid"></div>
+<div id="settings-view">
+  <div class="set-head">
+    <span class="set-title">Настройки</span>
+    <button class="back-btn" onclick="closeSettings()">Готово</button>
+  </div>
 
-<div id="foot">
-  <button id="restore" onclick="apply('R')">
-    <svg viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 1 1.6 3.7"/><path d="M3 4.5V8h3.5"/></svg>
-    Вернуть прежний план
-  </button>
+  <div class="field">
+    <label for="inp-path">Папка RyzenAdj</label>
+    <div class="path-row">
+      <input id="inp-path" type="text" spellcheck="false" placeholder="D:\App\RyzenAdj">
+      <button class="btn-sec" onclick="send({cmd:'browseFolder'})">Обзор…</button>
+    </div>
+    <div class="path-hint" id="path-hint">Проверка пути…</div>
+  </div>
+
+  <div class="toggle-list">
+    <div class="toggle-row">
+      <div>
+        <div class="t-title">Виджет на рабочем столе</div>
+        <div class="t-sub">Плавающая панель с 4 кнопками</div>
+      </div>
+      <button class="switch" id="sw-widget" onclick="toggleWidget()"></button>
+    </div>
+    <div class="toggle-row">
+      <div>
+        <div class="t-title">Поверх всех окон</div>
+        <div class="t-sub">Закрепить виджет над другими окнами</div>
+      </div>
+      <button class="switch" id="sw-topmost" onclick="toggleTopMost()"></button>
+    </div>
+  </div>
+
+  <div style="display:flex;gap:8px">
+    <button class="btn-sec" onclick="send({cmd:'resetWidgetPos'})">Сбросить позицию виджета</button>
+  </div>
+
+  <div class="set-actions">
+    <button class="btn-danger-link" onclick="send({cmd:'exitApp'})">Выйти из программы</button>
+    <button class="btn-primary" onclick="saveSettings()">Сохранить путь</button>
+  </div>
 </div>
 
 <div id="toast"></div>
@@ -208,16 +411,21 @@ body{
 "use strict";
 
 const MODES = [
-  {k:'0', name:'Автономия', note:'Батарея'},
-  {k:'1', name:'Тихий',     note:'60°'},
-  {k:'2', name:'Баланс',    note:'75°'},
-  {k:'3', name:'Турбо',     note:'95°'}
+  {k:'0', name:'Автономный', note:'Батарея', color:'#34c759'},
+  {k:'1', name:'Тихий',      note:'60°',     color:'#5ac8fa'},
+  {k:'2', name:'Баланс',     note:'75°',     color:'#a78bfa'},
+  {k:'3', name:'Мощный',     note:'95°',     color:'#fb923c'}
 ];
-const TINT = {'0':['#2f5a44','#2a4a5e'],'1':['#2a4a66','#34506b'],
-              '2':['#4a3a6b','#3a3a70'],'3':['#6b4430','#5e3a3a'],
-              'none':['#4a4a6a','#3a4a66']};
 
-let active = null, busy = false;
+let state = {
+  activeKey: null,
+  busy: false,
+  busyKey: null,
+  widgetEnabled: true,
+  widgetTopMost: false,
+  ryzenAdjPath: 'D:\\App\\RyzenAdj',
+  scriptExists: true
+};
 
 const grid = document.getElementById('grid');
 MODES.forEach(m => {
@@ -226,11 +434,13 @@ MODES.forEach(m => {
   el.dataset.k = m.k;
   el.innerHTML =
     '<div class="top">' +
-      '<span class="num">' + m.k + '</span>' +
-      '<span class="tick"><svg viewBox="0 0 18 18"><path d="M3.5 9.5l3.6 3.6L14.5 5.5"/></svg></span>' +
+      '<span class="key-badge">' + m.k + '</span>' +
+      '<span class="check"><svg viewBox="0 0 16 16"><path d="M3.2 8.4l3.1 3.1L12.8 4.8"/></svg></span>' +
     '</div>' +
-    '<div><div class="name">' + m.name + '</div>' +
-    '<div class="note">' + m.note + '</div></div>' +
+    '<div>' +
+      '<div class="name">' + m.name + '</div>' +
+      '<div class="note">' + m.note + '</div>' +
+    '</div>' +
     '<div class="spin"><i></i></div>';
   el.onclick = () => apply(m.k);
   grid.appendChild(el);
@@ -238,12 +448,50 @@ MODES.forEach(m => {
 
 const card = k => grid.querySelector('.mode[data-k="' + k + '"]');
 
-function setActive(k) {
-  active = k;
-  MODES.forEach(m => card(m.k).classList.toggle('on', m.k === k));
-  const t = TINT[k] || TINT.none;
-  document.documentElement.style.setProperty('--amb-a', t[0]);
-  document.documentElement.style.setProperty('--amb-b', t[1]);
+function render() {
+  MODES.forEach(m => {
+    const el = card(m.k);
+    el.classList.toggle('on', m.k === state.activeKey);
+    el.classList.toggle('off', state.busy && state.busyKey !== m.k);
+    el.classList.toggle('wait', state.busy && state.busyKey === m.k);
+  });
+
+  document.getElementById('restore').disabled = state.busy;
+
+  const dot = document.getElementById('status-dot');
+  const pill = document.getElementById('active-pill');
+  const activeMode = MODES.find(m => m.k === state.activeKey);
+  if (state.busy) {
+    dot.style.background = '#facc15';
+    dot.style.boxShadow = '0 0 8px rgba(250,204,21,.5)';
+    pill.textContent = 'Переключение…';
+    pill.style.color = '#fde047';
+  } else if (activeMode) {
+    dot.style.background = activeMode.color;
+    dot.style.boxShadow = '0 0 8px ' + activeMode.color + '80';
+    pill.textContent = activeMode.name;
+    pill.style.color = '#f4f4f6';
+  } else {
+    dot.style.background = '#5c5c66';
+    dot.style.boxShadow = 'none';
+    pill.textContent = 'Не выбран';
+    pill.style.color = '#8e8e98';
+  }
+
+  document.getElementById('btn-widget').classList.toggle('on', !!state.widgetEnabled);
+  document.getElementById('sw-widget').classList.toggle('on', !!state.widgetEnabled);
+  document.getElementById('sw-topmost').classList.toggle('on', !!state.widgetTopMost);
+
+  document.getElementById('script-warn').classList.toggle('show', !state.scriptExists);
+
+  const hint = document.getElementById('path-hint');
+  if (state.scriptExists) {
+    hint.textContent = 'Скрипт Ryzen Temp Menu.ps1 найден';
+    hint.className = 'path-hint ok';
+  } else {
+    hint.textContent = 'Не найден Ryzen Control Classic\\Ryzen Temp Menu.ps1';
+    hint.className = 'path-hint bad';
+  }
 }
 
 function send(o) {
@@ -251,24 +499,30 @@ function send(o) {
     window.chrome.webview.postMessage(JSON.stringify(o));
 }
 function drag(e) {
-  if (e.target.closest('.winbtn')) return;
+  if (e.target.closest('.bar-actions')) return;
   send({cmd:'dragStart'});
 }
 function apply(k) {
-  if (busy) return;
+  if (state.busy) return;
   send({cmd:'applyProfile', key:k});
 }
-
-function lock(k) {
-  busy = true;
-  MODES.forEach(m => card(m.k).classList.add('off'));
-  if (k !== 'R') { const c = card(k); c.classList.remove('off'); c.classList.add('wait'); }
-  document.getElementById('restore').disabled = true;
+function toggleWidget() {
+  send({cmd:'setWidgetEnabled', enabled:!state.widgetEnabled});
 }
-function unlock() {
-  busy = false;
-  MODES.forEach(m => card(m.k).classList.remove('off','wait'));
-  document.getElementById('restore').disabled = false;
+function toggleTopMost() {
+  send({cmd:'setWidgetTopMost', topMost:!state.widgetTopMost});
+}
+function openSettings() {
+  document.getElementById('inp-path').value = state.ryzenAdjPath || '';
+  document.getElementById('settings-view').classList.add('open');
+}
+function closeSettings() {
+  document.getElementById('settings-view').classList.remove('open');
+}
+function saveSettings() {
+  const path = document.getElementById('inp-path').value.trim();
+  send({cmd:'setRyzenAdjPath', path});
+  toast('Настройки сохранены', false);
 }
 
 let tt = null;
@@ -281,27 +535,44 @@ function toast(msg, bad) {
 }
 
 window.__host = function (m) {
-  if (m.type === 'busy') lock(m.key);
-  else if (m.type === 'restoreProfile') setActive(m.key);
-  else if (m.type === 'result') {
-    unlock();
-    if (m.status === 'ACTIVE' || m.status === 'RESTORED') {
-      setActive(m.status === 'RESTORED' ? null : m.key);
-      if (m.brightnessWarn || /не подтвержд/i.test(m.detail || '')) toast(m.detail, false);
-    } else {
-      toast(m.detail || 'Не удалось переключить режим.', true);
+  if (m.type === 'state') {
+    state.activeKey = m.activeKey ?? null;
+    state.busy = !!m.busy;
+    state.busyKey = m.busyKey ?? null;
+    state.widgetEnabled = !!m.widgetEnabled;
+    state.widgetTopMost = !!m.widgetTopMost;
+    state.ryzenAdjPath = m.ryzenAdjPath || state.ryzenAdjPath;
+    state.scriptExists = m.scriptExists !== false;
+    if (document.activeElement !== document.getElementById('inp-path')) {
+      document.getElementById('inp-path').value = state.ryzenAdjPath;
     }
+    render();
+  } else if (m.type === 'folderPicked') {
+    document.getElementById('inp-path').value = m.path || '';
+    state.ryzenAdjPath = m.path || state.ryzenAdjPath;
+    state.scriptExists = !!m.scriptExists;
+    render();
+  } else if (m.type === 'toast') {
+    toast(m.detail || '', !!m.bad);
   }
 };
 
 window.addEventListener('keydown', e => {
-  if (e.key === 'Escape') { send({cmd:'close'}); return; }
-  if (busy) return;
+  const settingsOpen = document.getElementById('settings-view').classList.contains('open');
+  if (e.key === 'Escape') {
+    if (settingsOpen) closeSettings();
+    else send({cmd:'closeToTray'});
+    return;
+  }
+  if (settingsOpen || state.busy) return;
+  if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+
   if (['0','1','2','3'].includes(e.key)) apply(e.key);
   else if (e.key === 'r' || e.key === 'R' || e.key === 'к' || e.key === 'К') apply('R');
 });
 
-setActive(null);
+render();
+send({cmd:'ready'});
 </script>
 </body>
 </html>

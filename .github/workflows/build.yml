@@ -25,6 +25,9 @@ jobs:
       - name: Build (Release)
         run: dotnet build RyzenTempGlass.csproj -c Release -r win-x64 --no-restore
 
+      - name: Run unit tests
+        run: dotnet test tests/RyzenTempGlass.Tests/RyzenTempGlass.Tests.csproj -c Release -r win-x64
+
       - name: Publish single-file
         run: dotnet publish RyzenTempGlass.csproj -c Release -r win-x64 --no-restore -p:PublishSingleFile=true --self-contained false -o dist
 

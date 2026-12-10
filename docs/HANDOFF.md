@@ -63,12 +63,16 @@
 6. **Правило по GitHub:** каждый шаг сразу коммитить и пушить в `mopretyy/RyzenTempGlass` (`main`) и обновлять этот `docs/HANDOFF.md`.
 
 ## Статус
-- Вынесены настройки `AppSettings.cs` (`%AppData%\RyzenTempGlass\settings.json`, настраиваемый путь `RyzenAdjPath`, позиция и состояние виджета).
-- Написан контроллер `RyzenController.cs`: исправлен баг таймаута PowerShell (`WaitForExitAsync` + `Kill(entireProcessTree: true)`), проверка наличия `Ryzen Temp Menu.ps1`, единое состояние для окна, трея и виджета.
-- Добавлен `IconHelper.cs` для загрузки встроенной `CPU.ico`.
-- Следующий шаг: интерфейс v2 (`ui/index.html`, `GlassWindow`), системный трей (`TrayManager`), плавающий виджет (`DesktopWidgetForm`), single-instance в `Program.cs` и unit-тесты.
+- Реализован v2:
+  - новый минималистичный тёмный интерфейс `ui/index.html` (Apple + ChatGPT), 4 режима (`0` Автономный, `1` Тихий, `2` Баланс, `3` Мощный) + сброс `R`, встроенная панель настроек (путь `RyzenAdj`, обзор папки, переключатели виджета);
+  - `TrayManager.cs`: иконка в трее с тёмным компактным меню по ЛКМ и ПКМ (режимы в 1 клик, переключатель виджета, открыть окно, выход);
+  - `DesktopWidgetForm.cs`: плавающий перетаскиваемый виджет на рабочий стол с 4 кнопками, сохранением позиции и опцией «поверх всех окон»;
+  - `GlassWindow.cs` и `Program.cs`: сворачивание в трей при закрытии, защита от второго экземпляра (`Mutex` + `EventWaitHandle`);
+  - добавлены unit-тесты `tests/RyzenTempGlass.Tests` и запуск `dotnet test` в GitHub Actions (`windows-latest`).
+- Ожидается проверка сборки и тестов в GitHub Actions и живой тест владельцем на Windows.
 
 ## Журнал
 - **2026-12-10**: Исходники v1 залиты в `mopretyy/RyzenTempGlass` (`main`).
 - **2026-12-10**: Добавлены `build.bat` и `.github/workflows/build.yml`, удалён неиспользуемый пакет `System.Management`, обновлён `.gitignore`.
 - **2026-12-10**: Добавлены `AppSettings.cs`, `RyzenController.cs` (фикс таймаута и путей) и `IconHelper.cs`.
+- **2026-12-10**: Реализованы интерфейс v2 (`ui/index.html`), `GlassWindow`, `TrayManager`, `DesktopWidgetForm`, single-instance в `Program.cs`, обновлены `README.md` и unit-тесты `RyzenTempGlass.Tests`.
