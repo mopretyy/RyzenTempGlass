@@ -24,6 +24,8 @@ Desktop-child не получает DWM blur: стекло виджета счи
 Windows CI собирает/запускает настоящий exe, проверяет UI и безопасный PowerShell-fixture, сохраняет screen PNG/TRX. Это **не проверка настоящих RyzenAdj/лимитов ноутбука**. Точная проверка и live-статус — в HANDOFF.
 
 ## Продолжение разработки
+**Новый ИИ: начни с [`docs/START-HERE.txt`](docs/START-HERE.txt).** Полная переписка с владельцем: [`docs/chat/TRANSCRIPT.txt`](docs/chat/TRANSCRIPT.txt), [PDF с картинками](docs/chat/TRANSCRIPT.pdf).
+
 Сначала [`AGENTS.md`](AGENTS.md) и полный [`docs/HANDOFF.md`](docs/HANDOFF.md). Каждый шаг сразу в `main`, с причиной и журналом. PR по решению владельца не требуется.
 
 - [Дизайн/токены/архитектура стекла](docs/DESIGN.md)
