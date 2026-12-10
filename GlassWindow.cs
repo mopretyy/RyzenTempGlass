@@ -25,6 +25,8 @@ sealed class GlassWindow : Form
     readonly Action? _openSettings;
     readonly Action? _openMain;
     readonly System.Windows.Forms.Timer _wallpaperTimer = new() { Interval = 5000 };
+    static Task<CoreWebView2Environment>? _environment;
+    internal string? InitializationError;
     bool _ready;
 
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
@@ -51,7 +53,7 @@ sealed class GlassWindow : Form
 
         Icon = IconHelper.LoadAppIcon(_controller.Settings.ResolvePaths().ClassicRoot);
 
-        _wv = new WebView2 { Dock = DockStyle.Fill };
+        _wv = new WebView2 { Dock = DockStyle.Fill, BackColor = Color.Black, DefaultBackgroundColor = Color.Transparent };
         Controls.Add(_wv);
 
         _controller.StateChanged += PushStateToUi;
@@ -72,6 +74,8 @@ sealed class GlassWindow : Form
             }
             catch (Exception ex)
             {
+                InitializationError = ex.ToString();
+                if (CaptureMode) return;
                 MessageBox.Show(
                     this,
                     $"Не удалось запустить WebView2 (проверьте наличие Microsoft Edge WebView2 Runtime):\n\n{ex.Message}",
@@ -106,8 +110,11 @@ sealed class GlassWindow : Form
 
     async Task InitWebViewAsync()
     {
-        var udf = Path.Combine(Path.GetTempPath(), "RyzenTempGlass_WebView2");
-        var env = await CoreWebView2Environment.CreateAsync(null, udf);
+        var udf = Path.Combine(Path.GetTempPath(), "RyzenTempGlass_WebView2" +
+            (_controller.PreviewOnly ? "_Preview" : CaptureMode ? "_Capture" : ""));
+        // Two controls must use the same environment object, not competing
+        // initialization against one user-data folder.
+        var env = await (_environment ??= CoreWebView2Environment.CreateAsync(null, udf));
         await _wv.EnsureCoreWebView2Async(env);
 
         _wv.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
@@ -331,6 +338,8 @@ sealed class GlassWindow : Form
             // Windows 11 desktop acrylic. WebView stays transparent; CSS adds only
             // muted tint/rims. This blurs windows but does not refract their edges.
             int backdrop = 3;
+            int dark = 1;
+            DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
             DwmSetWindowAttribute(Handle, 38, ref backdrop, sizeof(int));
             var margins = new Margins { Left = -1, Right = -1, Top = -1, Bottom = -1 };
             DwmExtendFrameIntoClientArea(Handle, ref margins);

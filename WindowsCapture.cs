@@ -68,7 +68,8 @@ internal static class WindowsCapture
             Shot("after-main-menu", menu.Bounds);
             Shot("after-three-surfaces-desktop", screen);
             await Click(menu, "nav-settings");
-            await Wait(() => settings.Visible && settings.IsUiReady, "Main menu opens separate settings window");
+            await Wait(() => settings.Visible && (settings.IsUiReady || settings.InitializationError != null), "Main menu opens separate settings window");
+            Check(settings.InitializationError == null, "Settings initialized: " + settings.InitializationError);
             Shot("after-settings", settings.Bounds);
             foreach (var style in new[] { "wallpaper-glass", "clear-glass", "frost", "black", "black-tint", "buttons" })
             {
