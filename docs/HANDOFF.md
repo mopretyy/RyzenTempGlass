@@ -76,3 +76,4 @@
 - **2026-12-10**: Добавлены `build.bat` и `.github/workflows/build.yml`, удалён неиспользуемый пакет `System.Management`, обновлён `.gitignore`.
 - **2026-12-10**: Добавлены `AppSettings.cs`, `RyzenController.cs` (фикс таймаута и путей) и `IconHelper.cs`.
 - **2026-12-10**: Реализованы интерфейс v2 (`ui/index.html`), `GlassWindow`, `TrayManager`, `DesktopWidgetForm`, single-instance в `Program.cs`, обновлены `README.md` и unit-тесты `RyzenTempGlass.Tests`.
+- **2026-12-10**: Исключена папка `tests/**` из `RyzenTempGlass.csproj` (`DefaultItemExcludes`), чтобы основной проект не захватывал тестовые `.cs` файлы.
