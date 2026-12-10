@@ -12,7 +12,7 @@
 ## Токены
 - Текст rgba(255,255,255,.93), вторичный .58.
 - Основной material rgba(22,21,28,.54), settings .60, низкая насыщенность80%.
-- Backdrop blur36 CSS дополняет native Windows compositor blur (AccentPolicy3 без дополнительной заливки, fallback DWM acrylic). CSS сам не может размыть окна за WebView. Системный acrylic-tint + CSS .54 не складываются дважды.
+- Backdrop blur36 CSS дополняет native Windows compositor acrylic (AccentPolicy4 с native tint1/255, fallback DWM acrylic). CSS сам не может размыть окна за WebView. Legacy AccentPolicy3 на новых Windows может вернуть успех, но дать чёрный фон; поэтому не используется.
 - Стекло получает лишь10% сильно обесцвеченного wallpaper RGB; нейтральный режим не получает оттенок.
 - Карточки rgba(255,255,255,.055), разделитель .09; активная круглая кнопка белая с тёмным глифом.
 - Rim: градиент140°, непрозрачности .42/.11/.025/.08/.25. Sheen сверху .075 → transparent42%; белый верхний левый блик специально приглушён.

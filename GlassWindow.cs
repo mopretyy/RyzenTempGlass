@@ -353,19 +353,20 @@ sealed class GlassWindow : Form
     {
         try
         {
-            // Windows 11 desktop acrylic. WebView stays transparent; CSS adds only
-            // muted tint/rims. This blurs windows but does not refract their edges.
+            // Windows acrylic. WebView stays transparent; CSS supplies the tint.
+            // This blurs windows but does not refract their edges.
             int dark = 1;
             DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
             var margins = new Margins { Left = -1, Right = -1, Top = -1, Bottom = -1 };
             DwmExtendFrameIntoClientArea(Handle, ref margins);
             // System acrylic adds its own almost-opaque tint, then CSS would tint
-            // twice. Prefer compositor blur with no extra colour; CSS supplies the
-            // approved .54 neutral glass. Older/unsupported systems use acrylic.
+            // twice. Accent acrylic uses only 1/255 native tint; CSS supplies the
+            // approved .54 neutral glass. State3 (legacy blur) is a black no-op on
+            // newer Windows 11 even when the API returns success.
             int none = 1;
             DwmSetWindowAttribute(Handle, 38, ref none, sizeof(int));
             bool blurred = false;
-            var policy = new AccentPolicy { State = 3, Flags = 2 };
+            var policy = new AccentPolicy { State = 4, Flags = 2, GradientColor = 0x011c1516 };
             var memory = Marshal.AllocHGlobal(Marshal.SizeOf<AccentPolicy>());
             try
             {
