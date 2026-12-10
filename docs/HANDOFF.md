@@ -61,3 +61,12 @@
    - убрать баги v1 (таймауты, убийство зависшего процесса, проверка наличия скрипта, настраиваемый путь к `RyzenAdj`, защита от второго экземпляра приложения);
    - настроить `.github/workflows/build.yml` для сборки `win-x64` на GitHub Actions (или удобный `build.bat` для локальной сборки на Windows), так как Linux-агент не может запускать и проверять WinForms/WebView2/RyzenAdj нативно.
 6. **Правило по GitHub:** каждый шаг сразу коммитить и пушить в `mopretyy/RyzenTempGlass` (`main`) и обновлять этот `docs/HANDOFF.md`.
+
+## Статус
+- Перенос в `mopretyy/RyzenTempGlass` (`main`) выполнен.
+- Настроена сборка для Windows (`build.bat` и `.github/workflows/build.yml`), убрана лишняя зависимость `System.Management`, `CPU.ico` добавлена в embedded resources.
+- Следующий шаг: вынести настройки (`AppSettings.cs`), исправить баги v1 в контроллере (`RyzenController.cs`) и добавить защиту от второго экземпляра.
+
+## Журнал
+- **2026-12-10**: Исходники v1 залиты в `mopretyy/RyzenTempGlass` (`main`).
+- **2026-12-10**: Добавлены `build.bat` и `.github/workflows/build.yml`, удалён неиспользуемый пакет `System.Management`, обновлён `.gitignore`.
