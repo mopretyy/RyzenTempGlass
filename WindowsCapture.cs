@@ -190,10 +190,17 @@ internal static class WindowsCapture
     {
         using var image = new Bitmap(bounds.Width, bounds.Height);
         using var g = Graphics.FromImage(image);
-        // GDI SRCCOPY alone omits WS_EX_LAYERED windows. CAPTUREBLT is mandatory
-        // for a screen test of our real translucent widget, not just the wallpaper.
-        g.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size,
-            CopyPixelOperation.SourceCopy | CopyPixelOperation.CaptureBlt);
+        // Graphics.CopyFromScreen rejects combined enum values on .NET 10.
+        // Native BitBlt accepts SRCCOPY|CAPTUREBLT and includes layered windows.
+        var source = GetDC(IntPtr.Zero);
+        var target = g.GetHdc();
+        try
+        {
+            DwmFlush();
+            if (!BitBlt(target, 0, 0, bounds.Width, bounds.Height, source, bounds.X, bounds.Y, 0x40CC0020))
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        }
+        finally { g.ReleaseHdc(target); ReleaseDC(IntPtr.Zero, source); }
         image.Save(file, ImageFormat.Png);
     }
 
@@ -216,4 +223,8 @@ internal static class WindowsCapture
     [DllImport("user32.dll")] static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string? cls, string title);
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd, int msg, IntPtr wp, IntPtr lp);
+    [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
+    [DllImport("gdi32.dll", SetLastError = true)] static extern bool BitBlt(IntPtr dst, int x, int y, int width, int height, IntPtr src, int sx, int sy, uint operation);
+    [DllImport("dwmapi.dll")] static extern int DwmFlush();
 }

@@ -63,6 +63,8 @@
 6. **Правило по GitHub:** каждый шаг сразу коммитить и пушить в `mopretyy/RyzenTempGlass` (`main`) и обновлять этот `docs/HANDOFF.md`.
 
 ## Статус
+- 208decd: .NET 10 Graphics.CopyFromScreen отвергает комбинированный enum SourceCopy|CaptureBlt (InvalidEnumArgumentException). Захват переведён на native BitBlt с SRCCOPY|CAPTUREBLT и DwmFlush.
+
 - Найдена ещё одна конкретная ошибка стенда: Graphics.CopyFromScreen по умолчанию использует SRCCOPY без CAPTUREBLT и может не включать WS_EX_LAYERED. Добавлен CAPTUREBLT, иначе screenshot показывает обои даже при видимом и кликабельном стекле. Диагноз именно композитинга до этого не был доказан.
 
 - d5018b0: native present возвращает успех (error=0), исходный bitmap корректен, но sibling SHELLDLL_DefView не композитится на desktop (pixel assert=0). Родитель изменён на сам SHELLDLL_DefView, чтобы быть внутри icon-surface, а не под его DWM-поверхностью.
@@ -119,3 +121,5 @@
 - **v3 / шаг 8**: По данным Windows screenshot/native diagnostics проблема не в отрисовке bitmap и не в alpha API. Исправлен уровень parent: дочерний виджет внутри SHELLDLL_DefView, поверх его icon-list, под всеми приложениями. Capture закрывает только системные startup-диалоги раннера, чтобы не смешивать их с интерфейсом приложения. Пиксельный assert остаётся обязательным.
 
 - **v3 / шаг 9**: Screen capture исправлен на SourceCopy | CaptureBlt — это реальный захват layered windows с экрана, не подстановка исходного bitmap. Это необходимое условие честной визуальной проверки прозрачности. Пиксельный assert теперь оценивает полный экранный состав. Предыдущая гипотеза про DWM-parent оставлена в истории как гипотеза, не подтверждённый корень проблемы.
+
+- **v3 / шаг 10**: Исправлена конкретная несовместимость managed screenshot API .NET 10: native BitBlt получает тот же raster operation без некорректного enum; DC всегда освобождаются. Это не PrintWindow и не замена снимка рендером — сохраняется именно экран.
