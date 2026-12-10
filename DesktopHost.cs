@@ -17,9 +17,12 @@ internal static class DesktopHost
         IntPtr found = IntPtr.Zero;
         EnumWindows((h, _) =>
         {
-            if (FindWindowEx(h, IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero)
+            var view = FindWindowEx(h, IntPtr.Zero, "SHELLDLL_DefView", null);
+            if (view != IntPtr.Zero)
             {
-                found = h;
+                // Parent inside the icon surface. A sibling of DefView can be
+                // hit-testable yet visually covered by its DWM surface on Win11.
+                found = view;
                 return false;
             }
             return true;

@@ -200,9 +200,17 @@ internal static class WindowsCapture
         object shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")!)!;
         try { shell.GetType().InvokeMember("MinimizeAll", System.Reflection.BindingFlags.InvokeMethod, null, shell, null); }
         finally { Marshal.FinalReleaseComObject(shell); }
+        // Some hosted runner images open these startup warnings. They are not our UI.
+        foreach (string title in new[] { "System Properties", "Performance Options" })
+        {
+            var dialog = FindWindow(null, title);
+            if (dialog != IntPtr.Zero) PostMessage(dialog, 0x0010, IntPtr.Zero, IntPtr.Zero);
+        }
     }
     [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
     [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point point);
     [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string? cls, string title);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd, int msg, IntPtr wp, IntPtr lp);
 }
