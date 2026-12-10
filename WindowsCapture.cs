@@ -112,8 +112,9 @@ internal static class WindowsCapture
             await Click(menu, "connect-main");
             Check(await settings.ExecuteUiAsync("document.getElementById('settings-scroll').scrollTop>0") == "true", "Connect link opens connection section in settings");
             menu.ShowAndActivate();
+            var activeBeforeMissingScript = controller.ActiveProfile;
             await Click(menu, "mode-1");
-            Check(controller.LastMessageIsError && controller.ActiveProfile == "2", "Missing script cannot change active profile");
+            Check(controller.LastMessageIsError && controller.ActiveProfile == activeBeforeMissingScript, "Missing script cannot change active profile");
             Shot("after-error", menu.Bounds);
             await Ui(settings, $"document.getElementById('inp-path').value={JsonSerializer.Serialize(original)};document.getElementById('save-path').click()");
             Check(controller.Settings.ScriptExists(), "Engine fixture path restored");

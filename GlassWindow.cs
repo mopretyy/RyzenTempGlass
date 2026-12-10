@@ -29,6 +29,7 @@ sealed class GlassWindow : Form
     internal string? RequestedSection;
     string? _sectionToOpen;
     bool _ready;
+    bool _surfaceReady;
 
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public bool AllowRealClose { get; set; }
@@ -74,6 +75,7 @@ sealed class GlassWindow : Form
                 await ExecuteUiAsync(_settingsSurface ? "navigate('settings')" : "navigate('home')");
                 if (_sectionToOpen != null) await ExecuteUiAsync($"selectTab({JsonSerializer.Serialize(_sectionToOpen)})");
                 PushStateToUi();
+                _surfaceReady = true;
             }
             catch (Exception ex)
             {
@@ -299,7 +301,7 @@ sealed class GlassWindow : Form
         });
     }
 
-    internal bool IsUiReady => _ready;
+    internal bool IsUiReady => _surfaceReady;
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal bool CaptureMode { get; set; }
     internal Task<string> ExecuteUiAsync(string script) => _wv.CoreWebView2.ExecuteScriptAsync(script);
