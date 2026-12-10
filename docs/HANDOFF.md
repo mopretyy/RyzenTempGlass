@@ -1,0 +1,63 @@
+# HANDOFF — Ryzen Temp (RyzenTempGlass)
+
+Память проекта для переноса в новый аккаунт Viktor (или любого другого агента). Прочитай целиком — здесь вся история чата, требования, структура файлов, контракт PowerShell-движка и точный план v2.
+
+## Контекст и почему перенос
+- Владелец: GitHub `mopretyy`. Пишет по-русски, неформально, на «ты».
+- ПК на Windows, проекты в `D:\App\RyzenTempGlass` и `D:\App\RyzenAdj` (папки `RyzenAdj` в репо нет).
+- Репозиторий `https://github.com/mopretyy/RyzenTempGlass` уже создан владельцем (публичный, пока пустой — на старом аккаунте Viktor слетел токен GitHub до первого пуша).
+- Локально в этом архиве уже лежат исходники v1 + `AGENTS.md` + этот `docs/HANDOFF.md`. Первый шаг на новом аккаунте: залить всё это в `mopretyy/RyzenTempGlass` (`main`), чтобы дальше каждый шаг сразу пушился на GitHub.
+
+## Что было в старом чате (полная сводка)
+1. Пользователь прислал исходники `RyzenTempGlass-source.zip` (из `D:\App\RyzenTempGlass`).
+2. Мы с ним разобрали стек, выбрали стиль **B — чистый тёмный минимализм (Apple + ChatGPT), без «жидкого стекла»** (если не просит иначе; также приложены макеты A и B).
+3. Утвердили план переделки **v2** («делай»), но токен GitHub на этом аккаунте стал невалидным, и владелец перешёл на новый аккаунт с подключённым GitHub.
+
+## Что за файлы есть в проекте (v1)
+- `Program.cs` (331 строка) — точка входа WinForms + WebView2:
+  - сам поднимает права администратора (при наличии `app.manifest` с `requireAdministrator` это дубль);
+  - окно `GlassWindow` (476×396 без рамки, скругление через DWM на Win11 / Region на Win10);
+  - встраивает `ui/index.html` через `NavigateToString`;
+  - общается с JS через `WebMessageReceived` и `window.__host(...)`: команды `applyProfile`, `dragStart`, `close`, `minimize`;
+  - запускает внешний скрипт `D:\App\RyzenAdj\Ryzen Control Classic\Ryzen Temp Menu.ps1`;
+  - при запуске определяет активный режим по `D:\App\RyzenAdj\RyzenBattery.state.json` и `D:\App\RyzenAdj\Ryzen Control Classic\Ryzen Last Result.log` + `powercfg /getactivescheme`.
+- `ui/index.html` — весь интерфейс v1 (html/css/js, русский язык, сетка 2×2 + кнопка «Вернуть прежний план», горячие клавиши `0–3`, `R`, `Esc`).
+- `RyzenTempGlass.csproj` — `.NET 10` (`net10.0-windows`, `win-x64`, `PublishSingleFile=true`, `EnableWindowsTargeting=true`), пакеты `Microsoft.Web.WebView2` (`1.0.3485.44`) и `System.Management` (`10.0.0`, фактически не используется).
+- `app.manifest` — `requireAdministrator`.
+- `CPU.ico` — иконка приложения (4.2 КБ).
+- `README.md`, `.gitignore`.
+- `dist/` (была в исходном архиве, не кладём в git) — старая сборка `Ryzen Temp.exe` + `WebView2Loader.dll` + лишние `*.xml` доки.
+
+## Найденные проблемы в v1 (нужно исправить в v2)
+1. В `Program.cs` при таймауте `proc.WaitForExit(60_000)` всё равно читается `proc.ExitCode` — при зависании скрипта падает с исключением, а процесс PowerShell остаётся висеть.
+2. Жёстко зашиты пути `D:\App\RyzenAdj` и `D:\App\RyzenAdj\Ryzen Control Classic` (должны читаться из настроек, по умолчанию `D:\App\RyzenAdj`).
+3. Неиспользуемая зависимость `System.Management`.
+4. Нет иконки в трее, нет отдельного компактного виджета на рабочий стол, нет сохранения настроек, дизайн v1 пользователю не нравится.
+
+## Контракт движка (внешний PowerShell-скрипт владельца)
+Скрипт лежит у владельца на ПК (не в репо):
+`<RyzenAdj>\Ryzen Control Classic\Ryzen Temp Menu.ps1`
+- Вызов: `powershell.exe -NoLogo -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "<script>" -ApplyProfile <0|1|2|3|R> -ResultPath "<tmp.json>"`
+- Ответ (JSON в `ResultPath`): `{ "Status": "ACTIVE" | "RESTORED" | "...", "Detail": "...", "BrightnessWarning": bool }`
+- Определение текущего профиля при старте:
+  - `<RyzenAdj>\RyzenBattery.state.json` -> `BatteryPlan` сравнивается с `powercfg /getactivescheme` -> если совпал, это профиль `0`.
+  - иначе `<RyzenAdj>\Ryzen Control Classic\Ryzen Last Result.log` -> последняя строка `Profile key=<1|2|3>; scheme=<GUID>` сравнивается с текущей схемой питания.
+
+## Требования к v2 (утверждённый план)
+1. **4 режима (чёткие кнопки, без лишнего мусора):**
+   - `0` — Автономный
+   - `1` — Тихий
+   - `2` — Баланс
+   - `3` — Мощный
+   (плюс кнопка сброса `R` — «Вернуть прежний план»).
+2. **Дизайн:** чистый минимализм в стиле Apple + ChatGPT (тёмная тема, аккуратная типографика, плавные отклики, понятные статусы; можно без громоздкого «жидкого стекла», но по желанию сделать переключатель/аккуратную матовую глубину).
+3. **Иконка в системном трее (панель задач):**
+   - клик **левой или правой** кнопкой мыши открывает компактное меню/панель с 4 режимами в 1 клик + переключатель «Показать/скрыть виджет» + «Открыть окно» + «Выход» (и показ текущего активного режима).
+4. **Виджет на рабочий стол:**
+   - компактная плавающая панель с 4 кнопками режимов (нажал — сразу переключил);
+   - можно перетаскивать мышкой, позиция сохраняется;
+   - в меню трея и в главном окне можно включать/выключать виджет (настройка сохраняется, например в `%AppData%\RyzenTempGlass\settings.json`).
+5. **Надёжность и сборка:**
+   - убрать баги v1 (таймауты, убийство зависшего процесса, проверка наличия скрипта, настраиваемый путь к `RyzenAdj`, защита от второго экземпляра приложения);
+   - настроить `.github/workflows/build.yml` для сборки `win-x64` на GitHub Actions (или удобный `build.bat` для локальной сборки на Windows), так как Linux-агент не может запускать и проверять WinForms/WebView2/RyzenAdj нативно.
+6. **Правило по GitHub:** каждый шаг сразу коммитить и пушить в `mopretyy/RyzenTempGlass` (`main`) и обновлять этот `docs/HANDOFF.md`.
