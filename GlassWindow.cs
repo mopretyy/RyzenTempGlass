@@ -44,6 +44,7 @@ sealed class GlassWindow : Form
 
         Text = settingsSurface ? "Настройки — Ryzen Temp" : "Ryzen Temp";
         FormBorderStyle = FormBorderStyle.None;
+        AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = settingsSurface ? new Size(580, 740) : new Size(360, 354);
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
@@ -91,12 +92,13 @@ sealed class GlassWindow : Form
         var area = Screen.FromPoint(Cursor.Position).WorkingArea;
         if (_settingsSurface)
         {
-            ClientSize = new Size(Math.Min(580, area.Width - 24), Math.Min(740, area.Height - 32));
+            ClientSize = new Size(Math.Min(LogicalToDeviceUnits(580), area.Width - LogicalToDeviceUnits(24)),
+                Math.Min(LogicalToDeviceUnits(740), area.Height - LogicalToDeviceUnits(32)));
             if (!Visible) Location = new Point(area.Left + (area.Width - Width) / 2, area.Top + (area.Height - Height) / 2);
         }
         else
         {
-            ClientSize = new Size(360, 354);
+            ClientSize = new Size(LogicalToDeviceUnits(360), LogicalToDeviceUnits(354));
             Location = new Point(area.Right - Width - 12, area.Bottom - Height - 12);
         }
         if (!Visible) Show();
@@ -194,14 +196,16 @@ sealed class GlassWindow : Form
                     }
                     break;
                 case "browseFolder":
-                    PickRyzenAdjFolder();
+                    BeginInvoke(new Action(PickRyzenAdjFolder));
                     break;
                 case "openSettings":
-                    _openSettings?.Invoke();
+                    // A new controller/modal dialog cannot be created re-entrantly
+                    // inside WebView2's COM WebMessageReceived callback.
+                    BeginInvoke(new Action(() => _openSettings?.Invoke()));
                     if (!_settingsSurface && !CaptureMode) Hide();
                     break;
                 case "openMain":
-                    if (_openMain != null) { _openMain(); Hide(); }
+                    if (_openMain != null) { BeginInvoke(new Action(_openMain)); Hide(); }
                     else if (!_settingsSurface) ShowAndActivate();
                     break;
                 case "resetWidgetPos":
