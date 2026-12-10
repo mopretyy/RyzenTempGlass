@@ -1,0 +1,108 @@
+using System;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Windows.Forms;
+
+namespace RyzenTempGlass;
+
+public sealed class AppSettings
+{
+    public const string DefaultRyzenAdjPath = @"D:\App\RyzenAdj";
+
+    public string RyzenAdjPath { get; set; } = DefaultRyzenAdjPath;
+    public bool WidgetEnabled { get; set; } = true;
+    public bool WidgetTopMost { get; set; } = false;
+    public int? WidgetX { get; set; }
+    public int? WidgetY { get; set; }
+
+    public static string SettingsDirectory =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RyzenTempGlass");
+
+    public static string SettingsFilePath => Path.Combine(SettingsDirectory, "settings.json");
+
+    static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNameCaseInsensitive = true
+    };
+
+    public static AppSettings Load(string? customPath = null)
+    {
+        var path = customPath ?? SettingsFilePath;
+        try
+        {
+            if (File.Exists(path))
+            {
+                var json = File.ReadAllText(path);
+                var parsed = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
+                if (parsed != null)
+                {
+                    if (string.IsNullOrWhiteSpace(parsed.RyzenAdjPath))
+                        parsed.RyzenAdjPath = DefaultRyzenAdjPath;
+                    return parsed;
+                }
+            }
+        }
+        catch
+        {
+            // Повреждённый или недоступный файл настроек — используем значения по умолчанию.
+        }
+        return new AppSettings();
+    }
+
+    public void Save(string? customPath = null)
+    {
+        var path = customPath ?? SettingsFilePath;
+        var dir = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(dir))
+            Directory.CreateDirectory(dir);
+
+        var json = JsonSerializer.Serialize(this, JsonOptions);
+        var tmp = path + ".tmp";
+        File.WriteAllText(tmp, json);
+        File.Move(tmp, path, overwrite: true);
+    }
+
+    public (string AppRoot, string ClassicRoot) ResolvePaths()
+    {
+        var raw = string.IsNullOrWhiteSpace(RyzenAdjPath)
+            ? DefaultRyzenAdjPath
+            : RyzenAdjPath.Trim().TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+        var directScript = Path.Combine(raw, "Ryzen Temp Menu.ps1");
+        var classicDirName = Path.GetFileName(raw);
+        if (File.Exists(directScript) ||
+            string.Equals(classicDirName, "Ryzen Control Classic", StringComparison.OrdinalIgnoreCase))
+        {
+            var parent = Directory.GetParent(raw)?.FullName ?? raw;
+            return (parent, raw);
+        }
+
+        return (raw, Path.Combine(raw, "Ryzen Control Classic"));
+    }
+
+    public string GetMenuScriptPath() => Path.Combine(ResolvePaths().ClassicRoot, "Ryzen Temp Menu.ps1");
+
+    public bool ScriptExists() => File.Exists(GetMenuScriptPath());
+
+    public Point GetSafeWidgetLocation(Size widgetSize)
+    {
+        if (WidgetX.HasValue && WidgetY.HasValue)
+        {
+            var candidate = new Rectangle(WidgetX.Value, WidgetY.Value, widgetSize.Width, widgetSize.Height);
+            foreach (var screen in Screen.AllScreens)
+            {
+                var intersection = Rectangle.Intersect(screen.WorkingArea, candidate);
+                if (intersection.Width >= 40 && intersection.Height >= 24)
+                    return new Point(WidgetX.Value, WidgetY.Value);
+            }
+        }
+
+        var primary = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080);
+        return new Point(
+            primary.Right - widgetSize.Width - 24,
+            primary.Bottom - widgetSize.Height - 24);
+    }
+}

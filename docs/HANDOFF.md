@@ -63,10 +63,12 @@
 6. **Правило по GitHub:** каждый шаг сразу коммитить и пушить в `mopretyy/RyzenTempGlass` (`main`) и обновлять этот `docs/HANDOFF.md`.
 
 ## Статус
-- Перенос в `mopretyy/RyzenTempGlass` (`main`) выполнен.
-- Настроена сборка для Windows (`build.bat` и `.github/workflows/build.yml`), убрана лишняя зависимость `System.Management`, `CPU.ico` добавлена в embedded resources.
-- Следующий шаг: вынести настройки (`AppSettings.cs`), исправить баги v1 в контроллере (`RyzenController.cs`) и добавить защиту от второго экземпляра.
+- Вынесены настройки `AppSettings.cs` (`%AppData%\RyzenTempGlass\settings.json`, настраиваемый путь `RyzenAdjPath`, позиция и состояние виджета).
+- Написан контроллер `RyzenController.cs`: исправлен баг таймаута PowerShell (`WaitForExitAsync` + `Kill(entireProcessTree: true)`), проверка наличия `Ryzen Temp Menu.ps1`, единое состояние для окна, трея и виджета.
+- Добавлен `IconHelper.cs` для загрузки встроенной `CPU.ico`.
+- Следующий шаг: интерфейс v2 (`ui/index.html`, `GlassWindow`), системный трей (`TrayManager`), плавающий виджет (`DesktopWidgetForm`), single-instance в `Program.cs` и unit-тесты.
 
 ## Журнал
 - **2026-12-10**: Исходники v1 залиты в `mopretyy/RyzenTempGlass` (`main`).
 - **2026-12-10**: Добавлены `build.bat` и `.github/workflows/build.yml`, удалён неиспользуемый пакет `System.Management`, обновлён `.gitignore`.
+- **2026-12-10**: Добавлены `AppSettings.cs`, `RyzenController.cs` (фикс таймаута и путей) и `IconHelper.cs`.

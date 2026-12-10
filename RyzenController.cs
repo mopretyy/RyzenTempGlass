@@ -1,0 +1,351 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace RyzenTempGlass;
+
+public sealed record ProfileDefinition(
+    string Key,
+    string Name,
+    string Note,
+    Color Accent);
+
+public sealed record ApplyResult(
+    bool Success,
+    string Status,
+    string Detail,
+    string? ActiveKey,
+    bool BrightnessWarning);
+
+public sealed class RyzenController
+{
+    public static readonly IReadOnlyList<ProfileDefinition> Profiles =
+    [
+        new("0", "Автономный", "Батарея", Color.FromArgb(52, 199, 89)),
+        new("1", "Тихий",      "60°",     Color.FromArgb(100, 210, 255)),
+        new("2", "Баланс",     "75°",     Color.FromArgb(175, 145, 255)),
+        new("3", "Мощный",     "95°",     Color.FromArgb(255, 159, 67))
+    ];
+
+    static readonly string PowerShellExe = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.System),
+        @"WindowsPowerShell\v1.0\powershell.exe");
+
+    static readonly TimeSpan ScriptTimeout = TimeSpan.FromSeconds(60);
+
+    readonly SynchronizationContext? _uiContext;
+
+    public AppSettings Settings { get; }
+    public string? ActiveProfile { get; private set; }
+    public bool IsBusy { get; private set; }
+    public string? BusyKey { get; private set; }
+    public string? LastMessage { get; private set; }
+    public bool LastMessageIsError { get; private set; }
+
+    public event Action? StateChanged;
+    public event Action<ApplyResult>? ProfileApplied;
+    public event Action? SettingsChanged;
+
+    public RyzenController(AppSettings settings)
+    {
+        Settings = settings;
+        _uiContext = SynchronizationContext.Current;
+    }
+
+    public static ProfileDefinition? FindProfile(string? key) =>
+        Profiles.FirstOrDefault(p => p.Key == key);
+
+    public void UpdateSettings(Action<AppSettings> update, bool refreshProfile = false)
+    {
+        update(Settings);
+        Settings.Save();
+        if (refreshProfile)
+            RestoreActiveProfile();
+        NotifySettingsChanged();
+        NotifyStateChanged();
+    }
+
+    public void RestoreActiveProfile()
+    {
+        try
+        {
+            var (appRoot, classicRoot) = Settings.ResolvePaths();
+            var activeScheme = GetActivePowerPlan();
+            if (string.IsNullOrEmpty(activeScheme))
+                return;
+
+            var battStatePath = Path.Combine(appRoot, "RyzenBattery.state.json");
+            if (File.Exists(battStatePath))
+            {
+                var bp = ParseBatteryPlan(File.ReadAllText(battStatePath, Encoding.UTF8));
+                if (bp != null && string.Equals(activeScheme, bp, StringComparison.OrdinalIgnoreCase))
+                {
+                    ActiveProfile = "0";
+                    NotifyStateChanged();
+                    return;
+                }
+            }
+
+            var logPath = Path.Combine(classicRoot, "Ryzen Last Result.log");
+            if (File.Exists(logPath))
+            {
+                var matched = MatchLastResultLog(File.ReadAllLines(logPath), activeScheme);
+                if (matched != null)
+                {
+                    ActiveProfile = matched;
+                    NotifyStateChanged();
+                    return;
+                }
+            }
+        }
+        catch
+        {
+            // Не удалось прочитать состояние — не блокируем запуск.
+        }
+    }
+
+    public async Task<ApplyResult> ApplyProfileAsync(string key)
+    {
+        if (key is not ("0" or "1" or "2" or "3" or "R"))
+        {
+            return new ApplyResult(false, "ERROR", $"Неизвестный профиль: {key}", ActiveProfile, false);
+        }
+
+        if (IsBusy)
+        {
+            return new ApplyResult(false, "BUSY", "Переключение уже выполняется.", ActiveProfile, false);
+        }
+
+        var menuScript = Settings.GetMenuScriptPath();
+        if (!File.Exists(menuScript))
+        {
+            var missing = new ApplyResult(
+                false,
+                "ERROR",
+                $"Не найден скрипт: {menuScript}. Укажите папку RyzenAdj в настройках.",
+                ActiveProfile,
+                false);
+            LastMessage = missing.Detail;
+            LastMessageIsError = true;
+            NotifyStateChanged();
+            NotifyProfileApplied(missing);
+            return missing;
+        }
+
+        IsBusy = true;
+        BusyKey = key;
+        NotifyStateChanged();
+
+        var resultFile = Path.Combine(Path.GetTempPath(), $"RyzenTempGlass-{Guid.NewGuid():N}.json");
+        ApplyResult finalResult;
+
+        try
+        {
+            var args = $"-NoLogo -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass" +
+                       $" -File \"{menuScript}\"" +
+                       $" -ApplyProfile {key}" +
+                       $" -ResultPath \"{resultFile}\"";
+
+            using var proc = new Process
+            {
+                StartInfo = new ProcessStartInfo
+                {
+                    FileName = PowerShellExe,
+                    Arguments = args,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardError = true
+                }
+            };
+
+            proc.Start();
+            var stderrTask = proc.StandardError.ReadToEndAsync();
+
+            using var cts = new CancellationTokenSource(ScriptTimeout);
+            try
+            {
+                await proc.WaitForExitAsync(cts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                try { proc.Kill(entireProcessTree: true); } catch { }
+                finalResult = new ApplyResult(
+                    false,
+                    "ERROR",
+                    "Скрипт не ответил за 60 сек и был остановлен.",
+                    ActiveProfile,
+                    false);
+                SetResultState(finalResult);
+                return finalResult;
+            }
+
+            var exitCode = proc.ExitCode;
+            var stderr = (await stderrTask.ConfigureAwait(false)).Trim();
+
+            if (File.Exists(resultFile))
+            {
+                var jsonText = await File.ReadAllTextAsync(resultFile, Encoding.UTF8).ConfigureAwait(false);
+                finalResult = ParseApplyResultJson(jsonText, key, ActiveProfile);
+                if (finalResult.Success)
+                    ActiveProfile = finalResult.ActiveKey;
+            }
+            else
+            {
+                var errSuffix = string.IsNullOrWhiteSpace(stderr) ? "" : $": {stderr}";
+                finalResult = new ApplyResult(
+                    false,
+                    "ERROR",
+                    $"Нет ответа от скрипта (exitCode={exitCode}){errSuffix}",
+                    ActiveProfile,
+                    false);
+            }
+        }
+        catch (Exception ex)
+        {
+            finalResult = new ApplyResult(false, "ERROR", ex.Message, ActiveProfile, false);
+        }
+        finally
+        {
+            try { if (File.Exists(resultFile)) File.Delete(resultFile); } catch { }
+            IsBusy = false;
+            BusyKey = null;
+        }
+
+        SetResultState(finalResult);
+        return finalResult;
+    }
+
+    void SetResultState(ApplyResult result)
+    {
+        if (result.Success)
+        {
+            LastMessage = result.BrightnessWarning || Regex.IsMatch(result.Detail, "не подтвержд", RegexOptions.IgnoreCase)
+                ? result.Detail
+                : null;
+            LastMessageIsError = false;
+        }
+        else
+        {
+            LastMessage = result.Detail;
+            LastMessageIsError = true;
+        }
+
+        NotifyStateChanged();
+        NotifyProfileApplied(result);
+    }
+
+    public static string? ParseBatteryPlan(string json)
+    {
+        try
+        {
+            var state = JsonNode.Parse(json);
+            return state?["BatteryPlan"]?.GetValue<string>();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static string? ParseActiveSchemeGuid(string powercfgOutput)
+    {
+        var m = Regex.Match(powercfgOutput, @"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}");
+        return m.Success ? m.Value : null;
+    }
+
+    public static string? MatchLastResultLog(IEnumerable<string> lines, string activeSchemeGuid)
+    {
+        foreach (var l in lines.Reverse())
+        {
+            var m = Regex.Match(l.Trim(), @"^Profile key=([123]); scheme=([0-9a-fA-F\-]+)$");
+            if (m.Success && string.Equals(m.Groups[2].Value, activeSchemeGuid, StringComparison.OrdinalIgnoreCase))
+                return m.Groups[1].Value;
+        }
+        return null;
+    }
+
+    public static ApplyResult ParseApplyResultJson(string jsonText, string requestedKey, string? previousActiveKey)
+    {
+        try
+        {
+            var result = JsonNode.Parse(jsonText);
+            var status = result?["Status"]?.GetValue<string>() ?? "ERROR";
+            var detail = result?["Detail"]?.GetValue<string>() ?? "";
+            var brightnessWarn = result?["BrightnessWarning"]?.GetValue<bool>() ?? false;
+
+            if (status is "ACTIVE" or "RESTORED")
+            {
+                var nextActive = status == "RESTORED" ? null : requestedKey;
+                return new ApplyResult(true, status, detail, nextActive, brightnessWarn);
+            }
+
+            return new ApplyResult(false, status, string.IsNullOrWhiteSpace(detail) ? "Не удалось переключить режим." : detail, previousActiveKey, false);
+        }
+        catch (Exception ex)
+        {
+            return new ApplyResult(false, "ERROR", $"Ошибка разбора ответа скрипта: {ex.Message}", previousActiveKey, false);
+        }
+    }
+
+    static string? GetActivePowerPlan()
+    {
+        try
+        {
+            using var proc = new Process
+            {
+                StartInfo = new ProcessStartInfo
+                {
+                    FileName = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "powercfg.exe"),
+                    Arguments = "/getactivescheme",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true
+                }
+            };
+            proc.Start();
+            var output = proc.StandardOutput.ReadToEnd();
+            if (!proc.WaitForExit(5000))
+            {
+                try { proc.Kill(entireProcessTree: true); } catch { }
+                return null;
+            }
+            return ParseActiveSchemeGuid(output);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    void NotifyStateChanged()
+    {
+        if (_uiContext != null && SynchronizationContext.Current != _uiContext)
+            _uiContext.Post(_ => StateChanged?.Invoke(), null);
+        else
+            StateChanged?.Invoke();
+    }
+
+    void NotifyProfileApplied(ApplyResult result)
+    {
+        if (_uiContext != null && SynchronizationContext.Current != _uiContext)
+            _uiContext.Post(_ => ProfileApplied?.Invoke(result), null);
+        else
+            ProfileApplied?.Invoke(result);
+    }
+
+    void NotifySettingsChanged()
+    {
+        if (_uiContext != null && SynchronizationContext.Current != _uiContext)
+            _uiContext.Post(_ => SettingsChanged?.Invoke(), null);
+        else
+            SettingsChanged?.Invoke();
+    }
+}
