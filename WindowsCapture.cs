@@ -190,7 +190,10 @@ internal static class WindowsCapture
     {
         using var image = new Bitmap(bounds.Width, bounds.Height);
         using var g = Graphics.FromImage(image);
-        g.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
+        // GDI SRCCOPY alone omits WS_EX_LAYERED windows. CAPTUREBLT is mandatory
+        // for a screen test of our real translucent widget, not just the wallpaper.
+        g.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size,
+            CopyPixelOperation.SourceCopy | CopyPixelOperation.CaptureBlt);
         image.Save(file, ImageFormat.Png);
     }
 
