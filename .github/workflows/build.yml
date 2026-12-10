@@ -22,7 +22,9 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Capture v2 before surfaces on Windows
         shell: pwsh
-        run: ./scripts/Capture-Baseline.ps1
+        run: |
+          ./scripts/Prepare-Desktop.ps1
+          ./scripts/Capture-Baseline.ps1
       - name: Restore
         run: dotnet restore RyzenTempGlass.csproj -r win-x64
       - name: Build (Release)

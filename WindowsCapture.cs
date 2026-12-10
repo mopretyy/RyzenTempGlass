@@ -101,10 +101,11 @@ internal static class WindowsCapture
             Shot("after-tray", screen);
             tray.CloseForCapture();
             window.Hide();
+            MinimizeAllApps();
             await Task.Delay(500);
             var position = widget.DesktopScreenPosition;
             var point = new Point(position.X + 210, position.Y + 76);
-            Check(WindowFromPoint(point) == widget.Handle, "Widget receives desktop clicks above wallpaper/icons");
+            Check(WindowFromPoint(point) == widget.Handle, "Widget receives desktop clicks above wallpaper/icons; hit=" + DesktopHost.ClassName(WindowFromPoint(point)));
             Shot("after-widget-crystal", new Rectangle(position, widget.Size));
             Shot("after-desktop", screen);
             foreach (var material in new[] { "frost", "smoke" })
@@ -159,6 +160,12 @@ internal static class WindowsCapture
     }
 
     static void Key(byte key, bool up) => keybd_event(key, 0, up ? 2u : 0u, UIntPtr.Zero);
+    static void MinimizeAllApps()
+    {
+        object shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")!)!;
+        try { shell.GetType().InvokeMember("MinimizeAll", System.Reflection.BindingFlags.InvokeMethod, null, shell, null); }
+        finally { Marshal.FinalReleaseComObject(shell); }
+    }
     [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
     [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point point);
 }

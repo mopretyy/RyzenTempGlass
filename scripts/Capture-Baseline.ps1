@@ -19,6 +19,15 @@ function Shot($name, $rect) {
  finally { $g.Dispose(); $image.Dispose() }
 }
 New-Item -ItemType Directory -Force review,baseline-src | Out-Null
+$settings = Join-Path $env:APPDATA 'RyzenTempGlass/settings.json'
+$backup = if (Test-Path $settings) { [IO.File]::ReadAllText($settings) } else { $null }
+$fixture = Join-Path $env:RUNNER_TEMP 'baseline-fixture'
+New-Item -ItemType Directory -Force "$fixture/Ryzen Control Classic",(Split-Path $settings) | Out-Null
+@'
+param([string]$ApplyProfile,[string]$ResultPath)
+@{Status='ACTIVE';Detail='CI baseline fixture';BrightnessWarning=$false} | ConvertTo-Json | Set-Content -LiteralPath $ResultPath -Encoding UTF8
+'@ | Set-Content "$fixture/Ryzen Control Classic/Ryzen Temp Menu.ps1"
+@{ RyzenAdjPath=$fixture; WidgetEnabled=$true } | ConvertTo-Json | Set-Content $settings
 git archive b57b316 -o baseline.tar
 tar -xf baseline.tar -C baseline-src
 dotnet publish baseline-src/RyzenTempGlass.csproj -c Release -r win-x64 --self-contained false -o baseline-dist | Out-Host
@@ -34,16 +43,30 @@ try {
  $r = New-Object CaptureNative+Rect
  [CaptureNative]::GetWindowRect($h,[ref]$r) | Out-Null
  $bounds = New-Object Drawing.Rectangle $r.Left,$r.Top,($r.Right-$r.Left),($r.Bottom-$r.Top)
+ # On a fresh Windows runner WebView can finish painting after the top-level window is ready.
+ for ($i=0; $i -lt 30; $i++) {
+   Shot 'before-main' $bounds
+   if ((Get-Item review/before-main.png).Length -gt 8000) { break }
+   Start-Sleep -Seconds 1
+ }
+ [CaptureNative]::SetCursorPos(($r.Left+100),($r.Top+[int]($bounds.Height*.65))) | Out-Null
+ [CaptureNative]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
+ [CaptureNative]::mouse_event(4,0,0,0,[UIntPtr]::Zero)
+ Start-Sleep -Seconds 2
+ [CaptureNative]::SetCursorPos(0,0) | Out-Null
  Shot 'before-main' $bounds
  Shot 'before-desktop' ([Windows.Forms.Screen]::PrimaryScreen.Bounds)
- [CaptureNative]::SetCursorPos(($r.Left+365),($r.Top+23)) | Out-Null
+ [CaptureNative]::SetCursorPos(($r.Right-90),($r.Top+23)) | Out-Null
  [CaptureNative]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
  [CaptureNative]::mouse_event(4,0,0,0,[UIntPtr]::Zero)
  Start-Sleep -Milliseconds 700
+ [CaptureNative]::SetCursorPos(0,0) | Out-Null
  Shot 'before-settings' $bounds
 } finally {
  if (!$p.HasExited) { Stop-Process -Id $p.Id -Force }
  # Ensure baseline WebView children no longer hold the single-instance mutex.
  Start-Sleep -Seconds 1
  Remove-Item baseline-src,baseline-dist,baseline.tar -Recurse -Force
+ if ($null -ne $backup) { [IO.File]::WriteAllText($settings,$backup) } else { Remove-Item $settings -Force }
+ Remove-Item $fixture -Recurse -Force
 }
