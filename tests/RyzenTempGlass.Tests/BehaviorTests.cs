@@ -5,6 +5,51 @@ namespace RyzenTempGlass.Tests;
 
 public class BehaviorTests
 {
+    [Fact]
+    public async Task Preview_BlocksAllProfilesBeforeScriptOrPowercfg()
+    {
+        using var fixture = new ScriptFixture();
+        var marker = Path.Combine(fixture.Root, "should-not-exist.txt");
+        fixture.Script($"Set-Content -LiteralPath '{marker.Replace("'", "''")}' -Value 'unsafe'");
+        var c = new RyzenController(new AppSettings { RyzenAdjPath = fixture.Root }, previewOnly: true);
+        c.RestoreActiveProfile();
+        foreach (var key in new[] { "0", "1", "2", "3", "R" })
+        {
+            var result = await c.ApplyProfileAsync(key);
+            Assert.False(result.Success);
+            Assert.Equal("PREVIEW", result.Status);
+        }
+        Assert.False(File.Exists(marker));
+        Assert.Null(c.ActiveProfile);
+        Assert.False(c.IsBusy);
+    }
+
+    [Fact]
+    public void V4Appearance_DefaultsValidationAndPersistence()
+    {
+        var file = Path.GetTempFileName();
+        try
+        {
+            var s = new AppSettings { WidgetStyle = "invalid", WidgetScale = 999, MenuTint = "pink", CustomColor = "<bad>" };
+            s.NormalizeAppearance();
+            Assert.Equal("wallpaper-glass", s.WidgetStyle);
+            Assert.True(s.SmartTransparency);
+            Assert.Equal(100, s.WidgetScale);
+            Assert.Equal("wallpaper", s.MenuTint);
+            Assert.Equal("#982ed8", s.CustomColor);
+            foreach (var style in new[] { "wallpaper-glass", "clear-glass", "frost", "black", "black-tint", "buttons" })
+            {
+                s.WidgetStyle = style;
+                s.WidgetLabel = false; s.WidgetLocked = true; s.WidgetScale = 120;
+                s.Save(file);
+                var loaded = AppSettings.Load(file);
+                Assert.Equal(style, loaded.WidgetStyle);
+                Assert.False(loaded.WidgetLabel); Assert.True(loaded.WidgetLocked);
+                Assert.Equal(120, loaded.WidgetScale);
+            }
+        }
+        finally { File.Delete(file); }
+    }
     [Theory]
     [InlineData(-100, "unknown", 25, "crystal")]
     [InlineData(400, "smoke", 90, "smoke")]

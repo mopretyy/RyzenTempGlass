@@ -19,12 +19,27 @@ public sealed class AppSettings
     // Legacy WidgetTopMost in old JSON is intentionally ignored: v3 is desktop-only.
     public int WidgetOpacity { get; set; } = 62;
     public string WidgetMaterial { get; set; } = "crystal";
+    public string WidgetStyle { get; set; } = "wallpaper-glass";
+    public bool SmartTransparency { get; set; } = true;
+    public bool WidgetLabel { get; set; } = true;
+    public bool WidgetLocked { get; set; }
+    public int WidgetScale { get; set; } = 100;
+    public bool WallpaperColor { get; set; } = true;
+    public string CustomColor { get; set; } = "#982ed8";
+    public string MenuTint { get; set; } = "wallpaper";
+    public bool RightClickMenu { get; set; } = true;
 
     public void NormalizeAppearance()
     {
         WidgetOpacity = Math.Clamp(WidgetOpacity, 25, 90);
         if (WidgetMaterial is not ("crystal" or "frost" or "smoke"))
             WidgetMaterial = "crystal";
+        if (WidgetStyle is not ("wallpaper-glass" or "clear-glass" or "frost" or "black" or "black-tint" or "buttons"))
+            WidgetStyle = "wallpaper-glass";
+        if (WidgetScale is not (80 or 100 or 120)) WidgetScale = 100;
+        if (MenuTint is not ("wallpaper" or "neutral")) MenuTint = "wallpaper";
+        if (CustomColor == null || !System.Text.RegularExpressions.Regex.IsMatch(CustomColor, "^#[0-9a-fA-F]{6}$"))
+            CustomColor = "#982ed8";
     }
     public int? WidgetX { get; set; }
     public int? WidgetY { get; set; }
@@ -54,6 +69,7 @@ public sealed class AppSettings
                     if (string.IsNullOrWhiteSpace(parsed.RyzenAdjPath))
                         parsed.RyzenAdjPath = DefaultRyzenAdjPath;
                     parsed.NormalizeAppearance();
+                    parsed.StoragePath = customPath;
                     return parsed;
                 }
             }

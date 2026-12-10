@@ -49,14 +49,16 @@ public sealed class RyzenController
     public string? BusyKey { get; private set; }
     public string? LastMessage { get; private set; }
     public bool LastMessageIsError { get; private set; }
+    public bool PreviewOnly { get; }
 
     public event Action? StateChanged;
     public event Action<ApplyResult>? ProfileApplied;
     public event Action? SettingsChanged;
 
-    public RyzenController(AppSettings settings, TimeSpan? scriptTimeout = null)
+    public RyzenController(AppSettings settings, TimeSpan? scriptTimeout = null, bool previewOnly = false)
     {
         Settings = settings;
+        PreviewOnly = previewOnly;
         _scriptTimeout = scriptTimeout ?? TimeSpan.FromSeconds(60);
         _uiContext = SynchronizationContext.Current;
     }
@@ -76,6 +78,7 @@ public sealed class RyzenController
 
     public void RestoreActiveProfile()
     {
+        if (PreviewOnly) return; // No powercfg or owner files in visual preview.
         try
         {
             var (appRoot, classicRoot) = Settings.ResolvePaths();
@@ -115,6 +118,13 @@ public sealed class RyzenController
 
     public async Task<ApplyResult> ApplyProfileAsync(string key)
     {
+        if (PreviewOnly)
+        {
+            var blocked = new ApplyResult(false, "PREVIEW",
+                "Просмотр интерфейса: режимы отключены. RyzenAdj и питание не изменяются.", ActiveProfile, false);
+            SetResultState(blocked);
+            return blocked;
+        }
         if (key is not ("0" or "1" or "2" or "3" or "R"))
         {
             return new ApplyResult(false, "ERROR", $"Неизвестный профиль: {key}", ActiveProfile, false);

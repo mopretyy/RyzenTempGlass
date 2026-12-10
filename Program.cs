@@ -1,5 +1,7 @@
 using System;
 using System.Diagnostics;
+using System.Linq;
+using System.IO;
 using System.Security.Principal;
 using System.Threading;
 using System.Windows.Forms;
@@ -16,25 +18,30 @@ static class Program
     [STAThread]
     static void Main(string[] args)
     {
-        if (!IsAdministrator())
+        bool preview = args.Contains("--preview", StringComparer.OrdinalIgnoreCase) ||
+            Path.GetFileNameWithoutExtension(Environment.ProcessPath ?? "").Contains("Preview", StringComparison.OrdinalIgnoreCase);
+        string? captureOutput = args.Length == 2 && args[0] == "--capture" ? Path.GetFullPath(args[1]) : null;
+        if (!preview && captureOutput == null && !IsAdministrator())
         {
             var info = new ProcessStartInfo
             {
                 FileName = Environment.ProcessPath ?? Application.ExecutablePath,
                 UseShellExecute = true,
-                Verb = "runas"
+                Verb = "runas",
+                Arguments = string.Join(" ", args.Select(a => "\"" + a.Replace("\"", "\\\"") + "\""))
             };
             try { Process.Start(info); }
             catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223) { }
             return;
         }
 
-        using var mutex = new Mutex(true, SingleInstanceMutexName, out bool isFirstInstance);
+        var suffix = preview ? "_Preview" : captureOutput != null ? "_Capture" : "";
+        using var mutex = new Mutex(true, SingleInstanceMutexName + suffix, out bool isFirstInstance);
         if (!isFirstInstance)
         {
             try
             {
-                using var ev = EventWaitHandle.OpenExisting(ActivateEventName);
+                using var ev = EventWaitHandle.OpenExisting(ActivateEventName + suffix);
                 ev.Set();
             }
             catch { }
@@ -44,9 +51,8 @@ static class Program
         ApplicationConfiguration.Initialize();
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
 
-        using var activateEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ActivateEventName);
-        string? captureOutput = args.Length == 2 && args[0] == "--capture" ? System.IO.Path.GetFullPath(args[1]) : null;
-        using var ctx = new TrayApplicationContext(activateEvent, captureOutput);
+        using var activateEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ActivateEventName + suffix);
+        using var ctx = new TrayApplicationContext(activateEvent, captureOutput, preview);
         Application.Run(ctx);
     }
 
@@ -68,15 +74,18 @@ sealed class TrayApplicationContext : ApplicationContext
     readonly SynchronizationContext _uiContext;
     bool _exiting;
 
-    public TrayApplicationContext(EventWaitHandle activateEvent, string? captureOutput = null)
+    public TrayApplicationContext(EventWaitHandle activateEvent, string? captureOutput = null, bool preview = false)
     {
         var winFormsContext = new WindowsFormsSynchronizationContext();
         SynchronizationContext.SetSynchronizationContext(winFormsContext);
         _uiContext = winFormsContext;
 
-        var settings = captureOutput == null ? AppSettings.Load() : WindowsCapture.CreateSettings(captureOutput);
-        _controller = new RyzenController(settings);
-        if (captureOutput == null) _controller.RestoreActiveProfile();
+        var previewPath = Path.Combine(AppSettings.SettingsDirectory, "preview-settings.json");
+        var settings = captureOutput != null ? WindowsCapture.CreateSettings(captureOutput) :
+            AppSettings.Load(preview ? previewPath : null);
+        if (preview) settings.StoragePath = previewPath;
+        _controller = new RyzenController(settings, previewOnly: preview);
+        if (captureOutput == null && !preview) _controller.RestoreActiveProfile();
 
         _mainWindow = new GlassWindow(_controller, ResetWidgetPosition, ExitApplication);
         _widgetForm = new DesktopWidgetForm(_controller, () => { ShowMainWindow(); _mainWindow.OpenAppearance(); }, ExitApplication);
