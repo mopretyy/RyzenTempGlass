@@ -54,6 +54,8 @@ internal static class WindowsCapture
             await Wait(() => menu.IsUiReady, "Published exe main menu WebView2 initialized");
             menu.ShowAndActivate();
             await Wait(() => widget.Visible, "Desktop widget attached");
+            // Deterministic fixture: exercise pause explicitly below, not runner CPU contention.
+            controller.UpdateSettings(s => s.PauseWidgetUnderLoad = false);
             Check(DesktopHost.GetParent(widget.Handle) == DesktopHost.Find(), "Widget remains a real desktop child");
             foreach (string key in new[] { "2", "0", "1", "3" })
             {
@@ -71,6 +73,14 @@ internal static class WindowsCapture
             await Wait(() => settings.Visible && (settings.IsUiReady || settings.InitializationError != null), "Main menu opens separate settings window");
             Check(settings.InitializationError == null, "Settings initialized: " + settings.InitializationError);
             Shot("after-settings", settings.Bounds);
+            await Click(settings, "style-trigger");
+            Check(await settings.ExecuteUiAsync("!document.getElementById('style-options').hidden") == "true", "Custom glass style picker opens");
+            Shot("after-style-picker", settings.Bounds);
+            await Click(settings, "style-option-4");
+            Check(controller.Settings.WidgetStyle == "frost", "Custom picker selects and saves frosted glass");
+            await Click(settings, "sw-pause");
+            Check(controller.Settings.PauseWidgetUnderLoad, "Load pause setting saved through UI");
+            await Click(settings, "sw-pause");
             foreach (var style in new[] { "wallpaper-glass", "clear-glass", "frost", "black", "black-tint", "buttons" })
             {
                 await Ui(settings, $"document.getElementById('widget-style').value='{style}';document.getElementById('widget-style').dispatchEvent(new Event('change'))");
@@ -154,6 +164,13 @@ internal static class WindowsCapture
             await Task.Delay(300);
             Check(widget.DesktopScreenPosition == new Point(position.X + 24, position.Y + 20), "Capsule label drag moves widget");
             Check(controller.Settings.WidgetX == widget.DesktopScreenPosition.X && controller.Settings.WidgetY == widget.DesktopScreenPosition.Y, "Drag coordinates persisted");
+            Check(widget.LastPresentError == 0, "No native present errors after drag");
+            var beforePauseProfile = controller.ActiveProfile;
+            widget.SetResourcePause(true);
+            Check(!widget.Visible && controller.Settings.WidgetEnabled, "Resource pause hides visuals without disabling saved widget");
+            Check(controller.ActiveProfile == beforePauseProfile, "Resource pause never changes CPU profile");
+            widget.SetResourcePause(false);
+            Check(widget.Visible, "Resource resume shows enabled widget");
             position = widget.DesktopScreenPosition;
             point = new Point(position.X + 134, position.Y + 30);
             SetCursorPos(0, 0);
@@ -166,6 +183,20 @@ internal static class WindowsCapture
             controller.UpdateSettings(s => s.WidgetStyle = "wallpaper-glass");
             await Task.Delay(300);
             Shot("after-desktop", screen);
+            for (int i = 0; i < 4; i++)
+            {
+                tray.ShowForCapture(new Point(screen.Right - 335, screen.Bottom - 430));
+                await Task.Delay(150);
+                if (i == 0) Shot("after-tray-quick-menu", screen);
+                tray.ApplyForCapture(i.ToString());
+                await Wait(() => !controller.IsBusy && controller.ActiveProfile == i.ToString(), "Tray quick mode " + i + " → fixture");
+                tray.CloseForCapture();
+            }
+            // No periodic GDI drawing/optics work while the desktop is unchanged.
+            await Task.Delay(2200);
+            int presents = widget.PresentCount;
+            await Task.Delay(4200);
+            Check(widget.PresentCount == presents, "Idle widget performs zero periodic layered repaints");
             using (var cover = new Form { Text = "Проверка слоя", StartPosition = FormStartPosition.Manual,
                 Location = new Point(position.X + 100, position.Y - 10), Size = new Size(380, 170), BackColor = Color.FromArgb(46, 62, 84) })
             {
@@ -173,7 +204,7 @@ internal static class WindowsCapture
                 Check(WindowFromPoint(point) != widget.Handle, "Ordinary app covers desktop widget");
                 Shot("after-widget-under-app", screen);
                 Key(0x5B, false); Key(0x44, false); Key(0x44, true); Key(0x5B, true);
-                await Task.Delay(1200);
+                await Task.Delay(2500);
                 Check(widget.Visible && WindowFromPoint(point) == widget.Handle, "Win+D keeps desktop capsule visible and clickable");
                 Shot("after-win-d", screen);
             }

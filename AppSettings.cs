@@ -28,6 +28,7 @@ public sealed class AppSettings
     public string CustomColor { get; set; } = "#982ed8";
     public string MenuTint { get; set; } = "wallpaper";
     public bool RightClickMenu { get; set; } = true;
+    public bool PauseWidgetUnderLoad { get; set; } = true;
 
     public void NormalizeAppearance()
     {

@@ -20,6 +20,7 @@ internal static class WallpaperGlass
     static string[] _palette = ["#404040", "#606060", "#808080", "#A0A0A0"];
     static readonly object Gate = new();
     static int _generation;
+    internal static int Generation { get { Refresh(); return _generation; } }
 
     internal static string[] Palette
     {

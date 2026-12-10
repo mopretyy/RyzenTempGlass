@@ -35,12 +35,12 @@ sealed class TrayManager : IDisposable
             ShowImageMargin = false,
             Font = new Font("Segoe UI", 10),
             Padding = new Padding(7),
-            BackColor = Color.FromArgb(25, 35, 51)
+            BackColor = Color.FromArgb(28, 27, 33)
         };
 
-        _menu.Items.Add(new ToolStripLabel("RYZEN TEMP · БЫСТРЫЙ ДОСТУП")
+        _menu.Items.Add(new ToolStripLabel("Ryzen Temp · Быстрые режимы")
         {
-            ForeColor = Color.FromArgb(128, 202, 255),
+            ForeColor = Color.FromArgb(210, 210, 218),
             Font = new Font("Segoe UI", 8, FontStyle.Bold),
             Padding = new Padding(6, 7, 6, 7)
         });
@@ -73,7 +73,7 @@ sealed class TrayManager : IDisposable
         });
         _menu.Items.Add(_widgetItem);
 
-        var openItem = new ToolStripMenuItem("Открыть окно", null, (_, _) => _openWindow());
+        var openItem = new ToolStripMenuItem("Основное меню…", null, (_, _) => _openWindow());
         openItem.Font = new Font(openItem.Font, FontStyle.Bold);
         _menu.Items.Add(openItem);
 
@@ -82,8 +82,7 @@ sealed class TrayManager : IDisposable
         _notifyIcon = new NotifyIcon
         {
             Icon = _appIcon,
-            // Both buttons open the approved glass flyout, not a second native menu.
-            ContextMenuStrip = null,
+            ContextMenuStrip = controller.Settings.RightClickMenu ? _menu : null,
             Visible = true,
             Text = "Ryzen Temp"
         };
@@ -96,13 +95,13 @@ sealed class TrayManager : IDisposable
         Refresh();
     }
 
-    internal void ShowForCapture(Point point) => _openWindow();
+    internal void ShowForCapture(Point point) => _menu.Show(point);
+    internal void ApplyForCapture(string key) => _profileItems[key].PerformClick();
     internal void CloseForCapture() => _menu.Close();
 
     void OnTrayMouseUp(object? sender, MouseEventArgs e)
     {
-        if (e.Button == MouseButtons.Left ||
-            (e.Button == MouseButtons.Right && _controller.Settings.RightClickMenu))
+        if (e.Button == MouseButtons.Left)
             _openWindow();
     }
 
@@ -117,6 +116,7 @@ sealed class TrayManager : IDisposable
 
     public void Refresh()
     {
+        _notifyIcon.ContextMenuStrip = _controller.Settings.RightClickMenu ? _menu : null;
         var active = RyzenController.FindProfile(_controller.ActiveProfile);
         if (_controller.IsBusy)
         {
@@ -180,7 +180,7 @@ sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
     protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
     {
         var r = e.ImageRectangle;
-        using var pen = new Pen(Color.FromArgb(128, 202, 255), 1.8f)
+        using var pen = new Pen(Color.FromArgb(230, 230, 238), 1.8f)
         {
             StartCap = System.Drawing.Drawing2D.LineCap.Round,
             EndCap = System.Drawing.Drawing2D.LineCap.Round
@@ -200,9 +200,9 @@ sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
 
 sealed class DarkColorTable : ProfessionalColorTable
 {
-    static readonly Color Bg = Color.FromArgb(25, 35, 51);
-    static readonly Color Hover = Color.FromArgb(42, 63, 88);
-    static readonly Color Border = Color.FromArgb(63, 84, 111);
+    static readonly Color Bg = Color.FromArgb(28, 27, 33);
+    static readonly Color Hover = Color.FromArgb(54, 53, 61);
+    static readonly Color Border = Color.FromArgb(72, 71, 79);
 
     public override Color ToolStripDropDownBackground => Bg;
     public override Color MenuBorder => Border;

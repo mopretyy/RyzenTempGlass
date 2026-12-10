@@ -15,7 +15,12 @@ sealed class DesktopWidgetForm : Form
     Point _screenPosition, _mouseDown, _dragOrigin;
     int _hover = -1, _pressed = -1;
     bool _dragging;
-    float _angle;
+    readonly WidgetResourcePolicy _resourcePolicy = new();
+    readonly DesktopLoadMonitor _loadMonitor = new();
+    bool _resourcePaused, _wasDesktop;
+    int _wallpaperGeneration = -1;
+    internal int PresentCount { get; private set; }
+    internal bool ResourcePaused => _resourcePaused;
     const int WidgetWidth = 324, WidgetHeight = 60;
     float ScaleFactor => _controller.Settings.WidgetScale switch { 80 => .8f, 120 => 1.2f, _ => 1f };
 
@@ -48,16 +53,20 @@ sealed class DesktopWidgetForm : Form
         _menu.Items.Add("Выход", null, (_, _) => exitApp());
         _controller.StateChanged += RefreshGlass;
         _controller.SettingsChanged += SyncSettings;
-        _timer = new Timer { Interval = 500 };
+        _timer = new Timer { Interval = 2000 };
         _timer.Tick += (_, _) =>
         {
+            if (_dragging) return; // Never swap the wallpaper crop beneath a held pointer.
+            SetResourcePause(_resourcePolicy.Update(_loadMonitor.ReadCpuPercent(),
+                DesktopLoadMonitor.IsFullscreen, controller.Settings.PauseWidgetUnderLoad));
+            if (_resourcePaused) return;
             if (!controller.Settings.WidgetEnabled) return;
             if (!Visible) Show();
             else if (!DesktopHost.Attach(Handle)) Hide();
-            if (controller.IsBusy) _angle += 45;
-            // Explorer can invalidate a layered child when the desktop is revealed.
-            // Re-present the small backing bitmap, even while no profile changes.
-            RefreshGlass();
+            bool desktop = DesktopLoadMonitor.IsDesktopForeground;
+            int generation = WallpaperGlass.Generation;
+            if (generation != _wallpaperGeneration || (desktop && !_wasDesktop)) RefreshGlass();
+            _wasDesktop = desktop;
         };
         _timer.Start();
     }
@@ -87,6 +96,13 @@ sealed class DesktopWidgetForm : Form
 
     internal Point DesktopScreenPosition => _screenPosition;
     internal void ShowMenuForCapture(Point position) => _menu.Show(position);
+    internal void SetResourcePause(bool paused)
+    {
+        if (_resourcePaused == paused) return;
+        _resourcePaused = paused;
+        if (paused) Hide();
+        else if (_controller.Settings.WidgetEnabled) Show();
+    }
 
     void SetDesktopPosition(Point screen)
     {
@@ -94,7 +110,8 @@ sealed class DesktopWidgetForm : Form
         var client = screen;
         var parent = DesktopHost.GetParent(Handle);
         if (parent != IntPtr.Zero) DesktopHost.ScreenToClient(parent, ref client);
-        DesktopHost.SetWindowPos(Handle, IntPtr.Zero, client.X, client.Y, Width, Height, 0x0010);
+        // NOREDRAW preserves the layered surface while moving; WinForms must not erase it.
+        DesktopHost.SetWindowPos(Handle, IntPtr.Zero, client.X, client.Y, Width, Height, 0x0010 | 0x0008);
     }
 
     public void SyncPositionFromSettings() => SetDesktopPosition(_controller.Settings.GetSafeWidgetLocation(Size));
@@ -110,7 +127,8 @@ sealed class DesktopWidgetForm : Form
         if (IsDisposed) return;
         ApplySize();
         SyncPositionFromSettings();
-        if (_controller.Settings.WidgetEnabled)
+        if (!_controller.Settings.PauseWidgetUnderLoad) SetResourcePause(false);
+        if (_controller.Settings.WidgetEnabled && !_resourcePaused)
         {
             if (!Visible) Show();
         }
@@ -145,10 +163,20 @@ sealed class DesktopWidgetForm : Form
         if (e.Button == MouseButtons.Left && Capture && !_controller.Settings.WidgetLocked)
         {
             var delta = new Size(MousePosition.X - _mouseDown.X, MousePosition.Y - _mouseDown.Y);
-            if (Math.Abs(delta.Width) > 5 || Math.Abs(delta.Height) > 5) _dragging = true;
+            if (!_dragging && (Math.Abs(delta.Width) > 5 || Math.Abs(delta.Height) > 5))
+            {
+                _dragging = true;
+                // A stable translucent material during drag, not a stale photograph
+                // hopping to a new crop every 500ms. Restore the lens once on release.
+                RefreshGlass();
+            }
             if (_dragging) SetDesktopPosition(_dragOrigin + delta);
         }
-        else { _hover = HitButton(e.Location); RefreshGlass(); }
+        else
+        {
+            int hover = HitButton(e.Location);
+            if (_hover != hover) { _hover = hover; RefreshGlass(); }
+        }
     }
 
     protected override void OnMouseUp(MouseEventArgs e)
@@ -157,7 +185,9 @@ sealed class DesktopWidgetForm : Form
         Capture = false;
         if (e.Button == MouseButtons.Right) { _menu.Show(MousePosition); return; }
         if (e.Button != MouseButtons.Left) return;
-        if (_dragging)
+        bool dragged = _dragging;
+        _dragging = false;
+        if (dragged)
         {
             // Clamp after dragging so unplugged displays cannot strand the widget.
             _controller.UpdateSettings(s => { s.WidgetX = _screenPosition.X; s.WidgetY = _screenPosition.Y; });
@@ -172,9 +202,22 @@ sealed class DesktopWidgetForm : Form
 
     protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _hover = -1; RefreshGlass(); }
 
+    protected override void OnMouseCaptureChanged(EventArgs e)
+    {
+        base.OnMouseCaptureChanged(e);
+        if (!Capture && _dragging)
+            BeginInvoke(new Action(() =>
+            {
+                if (!_dragging || IsDisposed) return;
+                _dragging = false; _pressed = -1;
+                _controller.UpdateSettings(s => { s.WidgetX = _screenPosition.X; s.WidgetY = _screenPosition.Y; });
+                RefreshGlass();
+            }));
+    }
+
     void RefreshGlass()
     {
-        if (!IsHandleCreated || !Visible || IsDisposed) return;
+        if (!IsHandleCreated || !Visible || IsDisposed || _resourcePaused) return;
         using var bitmap = new Bitmap(Width, Height, PixelFormat.Format32bppPArgb);
         using (var g = Graphics.FromImage(bitmap))
         {
@@ -187,9 +230,19 @@ sealed class DesktopWidgetForm : Form
             Color tint;
             try { tint = ColorTranslator.FromHtml(s.CustomColor); }
             catch (Exception e) when (e is ArgumentException or FormatException) { tint = Color.FromArgb(152, 46, 216); }
-            using (var backing = WallpaperGlass.RenderRegion(new Rectangle(_screenPosition, Size),
-                30 * ScaleFactor, style, s.SmartTransparency, tint, s.WallpaperColor, s.WidgetOpacity))
+            if (_dragging)
+            {
+                using var path = Rounded(new RectangleF(0, 0, Width, Height), 30 * ScaleFactor);
+                using var fill = new SolidBrush(Color.FromArgb(185, 22, 21, 28));
+                if (style != "buttons") g.FillPath(fill, path);
+            }
+            else
+            {
+                using var backing = WallpaperGlass.RenderRegion(new Rectangle(_screenPosition, Size),
+                    30 * ScaleFactor, style, s.SmartTransparency, tint, s.WallpaperColor, s.WidgetOpacity);
                 g.DrawImageUnscaled(backing, 0, 0);
+                _wallpaperGeneration = WallpaperGlass.Generation;
+            }
             g.ScaleTransform(ScaleFactor, ScaleFactor);
             float logicalWidth = Width / ScaleFactor;
             bool black = style is "black" or "black-tint";
@@ -227,28 +280,39 @@ sealed class DesktopWidgetForm : Form
                 if (_controller.IsBusy && _controller.BusyKey == p.Key)
                 {
                     using var pen = new Pen(selected ? Color.FromArgb(90, 23, 22, 28) : Color.FromArgb(190, Color.White), 1.5f);
-                    g.DrawArc(pen, r.X + 3, r.Y + 3, 38, 38, _angle, 240);
+                    // Deliberately stationary: no 2fps spinner and no continuous repaint.
+                    g.DrawEllipse(pen, r.X + 3, r.Y + 3, 38, 38);
                 }
             }
             if (s.WidgetLabel)
             {
                 var active = RyzenController.FindProfile(_controller.ActiveProfile);
-                string status = _controller.IsBusy ? "Переключаем…" : active?.Name ?? "Режим";
-                using var title = new Font("Segoe UI", status.Length > 10 ? 13 : 15, FontStyle.Bold, GraphicsUnit.Pixel);
-                using var small = new Font("Segoe UI", 11.5f, FontStyle.Regular, GraphicsUnit.Pixel);
+                string? key = _controller.IsBusy ? _controller.BusyKey : active?.Key;
+                string status = WidgetModeLabel(key);
+                using var title = new Font("Segoe UI", 13.5f, FontStyle.Bold, GraphicsUnit.Pixel);
+                using var small = new Font("Segoe UI", 13, FontStyle.Bold, GraphicsUnit.Pixel);
                 using var text = new SolidBrush(Color.FromArgb(240, Color.White));
-                using var muted = new SolidBrush(Color.FromArgb(164, Color.White));
+                using var muted = new SolidBrush(Color.FromArgb(210, Color.White));
                 using var shadow = new SolidBrush(Color.FromArgb(140, Color.Black));
-                using var format = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
-                var label = new RectangleF(222, 12, logicalWidth - 230, 23);
+                using var format = new StringFormat { Trimming = StringTrimming.None, FormatFlags = StringFormatFlags.NoWrap };
+                var label = new RectangleF(218, 12, logicalWidth - 224, 23);
                 g.DrawString(status, title, shadow, new RectangleF(label.X, label.Y + 1, label.Width, label.Height), format);
                 g.DrawString(status, title, text, label, format);
-                g.DrawString("Ryzen Temp", small, muted, new RectangleF(222, 33, logicalWidth - 230, 18), format);
+                g.DrawString(_controller.IsBusy ? "Применяем" : "Ryzen Temp", small, muted, new RectangleF(218, 33, logicalWidth - 224, 20), format);
             }
         }
         if (RenderDiagnosticPath != null) bitmap.Save(RenderDiagnosticPath, ImageFormat.Png);
         Present(bitmap);
     }
+
+    internal static string WidgetModeLabel(string? key) => key switch
+    {
+        "0" => "Автономия", "1" => "Тихий", "2" => "Баланс", "3" => "Мощность", "R" => "Возврат", _ => "Режим"
+    };
+
+    // All pixels are owned by UpdateLayeredWindow, never by a WinForms erase/paint.
+    protected override void OnPaintBackground(PaintEventArgs e) { }
+    protected override void OnPaint(PaintEventArgs e) { }
 
     static void DrawRim(Graphics g, GraphicsPath path, RectangleF bounds, float opacity)
     {
@@ -316,6 +380,7 @@ sealed class DesktopWidgetForm : Form
 
     void Present(Bitmap bitmap)
     {
+        PresentCount++;
         var screen = GetDC(IntPtr.Zero); var dc = CreateCompatibleDC(screen);
         var hb = bitmap.GetHbitmap(Color.FromArgb(0)); var old = SelectObject(dc, hb);
         try

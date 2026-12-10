@@ -50,6 +50,7 @@ public sealed class RyzenController
     public string? LastMessage { get; private set; }
     public bool LastMessageIsError { get; private set; }
     public bool PreviewOnly { get; }
+    public long? LastApplyMilliseconds { get; private set; }
 
     public event Action? StateChanged;
     public event Action<ApplyResult>? ProfileApplied;
@@ -146,6 +147,7 @@ public sealed class RyzenController
 
         IsBusy = true;
         BusyKey = key;
+        var elapsed = Stopwatch.StartNew();
         NotifyStateChanged();
 
         var resultFile = Path.Combine(Path.GetTempPath(), $"RyzenTempGlass-{Guid.NewGuid():N}.json");
@@ -170,7 +172,9 @@ public sealed class RyzenController
                 }
             };
 
-            proc.Start();
+            // Starting Windows PowerShell can block for hundreds of milliseconds.
+            // Keep that startup work off the UI thread; no artificial switching delay.
+            await Task.Run(() => proc.Start()).ConfigureAwait(false);
             var stderrTask = proc.StandardError.ReadToEndAsync();
 
             using var cts = new CancellationTokenSource(_scriptTimeout);
@@ -214,6 +218,7 @@ public sealed class RyzenController
             try { if (File.Exists(resultFile)) File.Delete(resultFile); } catch { }
             IsBusy = false;
             BusyKey = null;
+            LastApplyMilliseconds = elapsed.ElapsedMilliseconds;
         }
 
         SetResultState(finalResult);

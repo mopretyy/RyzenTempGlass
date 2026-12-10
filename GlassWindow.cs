@@ -15,7 +15,7 @@ namespace RyzenTempGlass;
 
 sealed class GlassWindow : Form
 {
-    const int CornerRadius = 18;
+    const int CornerRadius = 8;
 
     readonly RyzenController _controller;
     readonly Action _resetWidgetPos;
@@ -62,9 +62,20 @@ sealed class GlassWindow : Form
         _controller.StateChanged += PushStateToUi;
         _controller.SettingsChanged += PushStateToUi;
         _controller.ProfileApplied += OnProfileApplied;
-        _wallpaperTimer.Tick += (_, _) => { WallpaperGlass.Refresh(); PushStateToUi(); };
+        _wallpaperTimer.Tick += (_, _) => { if (Visible) { WallpaperGlass.Refresh(); PushStateToUi(); } };
         _wallpaperTimer.Start();
         Deactivate += (_, _) => { if (!_settingsSurface && !CaptureMode) Hide(); };
+        VisibleChanged += async (_, _) =>
+        {
+            if (!_ready || _wv.CoreWebView2 == null) return;
+            try
+            {
+                if (Visible) { _wv.CoreWebView2.Resume(); PushStateToUi(); }
+                else await _wv.CoreWebView2.TrySuspendAsync();
+            }
+            catch (InvalidOperationException) { /* Runtime may still be changing visibility. */ }
+            catch (COMException) { /* Suspending is a resource optimization, not a prerequisite. */ }
+        };
 
         Shown += async (_, _) =>
         {
@@ -188,6 +199,7 @@ sealed class GlassWindow : Form
                         if (node?["customColor"] is JsonNode color) s.CustomColor = color.GetValue<string>();
                         if (node?["menuTint"] is JsonNode tint) s.MenuTint = tint.GetValue<string>();
                         if (node?["rightClickMenu"] is JsonNode rightClick) s.RightClickMenu = rightClick.GetValue<bool>();
+                        if (node?["pauseWidgetUnderLoad"] is JsonNode pause) s.PauseWidgetUnderLoad = pause.GetValue<bool>();
                         s.NormalizeAppearance();
                     });
                     break;
@@ -294,6 +306,8 @@ sealed class GlassWindow : Form
             customColor = _controller.Settings.CustomColor,
             menuTint = _controller.Settings.MenuTint,
             rightClickMenu = _controller.Settings.RightClickMenu,
+            pauseWidgetUnderLoad = _controller.Settings.PauseWidgetUnderLoad,
+            lastApplyMilliseconds = _controller.LastApplyMilliseconds,
             wallpaperColors = WallpaperGlass.Palette,
             previewOnly = _controller.PreviewOnly,
             ryzenAdjPath = _controller.Settings.RyzenAdjPath,
@@ -318,7 +332,7 @@ sealed class GlassWindow : Form
 
     async Task SendAsync(object payload)
     {
-        if (!IsHandleCreated || !_ready || IsDisposed) return;
+        if (!IsHandleCreated || !_ready || IsDisposed || (!Visible && _surfaceReady)) return;
         var json = JsonSerializer.Serialize(payload);
         try
         {
@@ -357,6 +371,10 @@ sealed class GlassWindow : Form
             // This blurs windows but does not refract their edges.
             int dark = 1;
             DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
+            // One native rounded edge, no Windows accent-colour border competing
+            // with a differently rounded CSS frame.
+            int noBorder = unchecked((int)0xFFFFFFFE);
+            DwmSetWindowAttribute(Handle, 34, ref noBorder, sizeof(int));
             var margins = new Margins { Left = -1, Right = -1, Top = -1, Bottom = -1 };
             DwmExtendFrameIntoClientArea(Handle, ref margins);
             // System acrylic adds its own almost-opaque tint, then CSS would tint
@@ -392,7 +410,8 @@ sealed class GlassWindow : Form
             }
             catch { }
         }
-        var hrgn = CreateRoundRectRgn(0, 0, Width + 1, Height + 1, CornerRadius, CornerRadius);
+        int diameter = LogicalToDeviceUnits(CornerRadius * 2);
+        var hrgn = CreateRoundRectRgn(0, 0, Width + 1, Height + 1, diameter, diameter);
         Region?.Dispose();
         Region = Region.FromHrgn(hrgn);
         DeleteObject(hrgn);

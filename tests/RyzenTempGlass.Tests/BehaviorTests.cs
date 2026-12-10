@@ -151,6 +151,7 @@ public class BehaviorTests
         Assert.False(result.Success);
         Assert.Contains("не ответил", result.Detail);
         Assert.False(c.IsBusy);
+        Assert.True(c.LastApplyMilliseconds >= 0);
         Assert.Null(c.BusyKey);
         Assert.Equal(false, busyAtCompletion);
         if (File.Exists(pidPath))
