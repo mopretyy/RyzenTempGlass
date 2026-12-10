@@ -36,10 +36,14 @@ internal static class DesktopHost
             long style = GetWindowLongPtr(widget, GwlStyle).ToInt64();
             SetWindowLongPtr(widget, GwlStyle, new IntPtr((style | WsChild) & ~WsPopup));
             SetParent(widget, host);
+            if (GetParent(widget) != host) return false;
+            // FRAMECHANGED is needed only on reparent. Repeating it discards the
+            // layered backing store on some Explorer/DWM versions.
+            SetWindowPos(widget, IntPtr.Zero, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0020);
         }
         if (GetParent(widget) != host) return false;
         // HWND_TOP is relative to the desktop's children (above icons), NEVER HWND_TOPMOST.
-        SetWindowPos(widget, IntPtr.Zero, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0020);
+        SetWindowPos(widget, IntPtr.Zero, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
         return true;
     }
 

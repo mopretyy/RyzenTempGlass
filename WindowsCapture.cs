@@ -56,6 +56,7 @@ internal static class WindowsCapture
             window.ShowAndActivate();
             await Wait(() => widget.Visible, "Desktop widget attached");
             Check(DesktopHost.GetParent(widget.Handle) == DesktopHost.Find(), "Widget is a child of the icon desktop");
+            widget.RenderDiagnosticPath = Path.Combine(output, "diagnostic-widget-render-source.png");
             checks.Add("Desktop host: " + DesktopHost.ClassName(DesktopHost.GetParent(widget.Handle)));
             foreach (string key in new[] { "2", "0", "1", "3" })
             {
@@ -105,6 +106,19 @@ internal static class WindowsCapture
             await Task.Delay(500);
             var position = widget.DesktopScreenPosition;
             var point = new Point(position.X + 210, position.Y + 76);
+            Shot("diagnostic-desktop-widget", new Rectangle(position, widget.Size));
+            Check(widget.LastPresentError == 0, "UpdateLayeredWindow succeeds; error=" + widget.LastPresentError);
+            using (var pixels = new Bitmap(Path.Combine(output, "diagnostic-desktop-widget.png")))
+            {
+                int bright = 0;
+                for (int y = 10; y < 95; y++)
+                    for (int x = 55; x < 420; x++)
+                    {
+                        var c = pixels.GetPixel(x, y);
+                        if (c.R > 170 && c.G > 170 && c.B > 170) bright++;
+                    }
+                Check(bright > 50, "Widget text is actually composited on dark desktop; bright pixels=" + bright);
+            }
             Check(WindowFromPoint(point) == widget.Handle, "Widget receives desktop clicks above wallpaper/icons; hit=" + DesktopHost.ClassName(WindowFromPoint(point)));
             SetCursorPos(position.X + 160, position.Y + 76);
             mouse_event(2, 0, 0, 0, UIntPtr.Zero);

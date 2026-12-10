@@ -20,6 +20,8 @@ sealed class DesktopWidgetForm : Form
 
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public bool AllowRealClose { get; set; }
+    internal int LastPresentError { get; private set; }
+    internal string? RenderDiagnosticPath { get; set; }
 
     public DesktopWidgetForm(RyzenController controller, Action openMainWindow, Action exitApp)
     {
@@ -50,7 +52,10 @@ sealed class DesktopWidgetForm : Form
             if (!controller.Settings.WidgetEnabled) return;
             if (!Visible) Show();
             else if (!DesktopHost.Attach(Handle)) Hide();
-            if (controller.IsBusy) { _angle += 45; RefreshGlass(); }
+            if (controller.IsBusy) _angle += 45;
+            // Explorer can invalidate a layered child when the desktop is revealed.
+            // Re-present the small backing bitmap, even while no profile changes.
+            RefreshGlass();
         };
         _timer.Start();
     }
@@ -201,8 +206,8 @@ sealed class DesktopWidgetForm : Form
                 g.FillEllipse(accent, r.X + 9, r.Y + 10, 4, 4);
                 g.DrawString(p.Note, smallFont, selected ? accent : muted, r.X + 20, r.Y + 4);
                 using var buttonFont = new Font("Segoe UI", 8.1f, selected ? FontStyle.Bold : FontStyle.Regular);
-                using var center = new StringFormat { Alignment = StringAlignment.Center };
-                g.DrawString(p.Name, buttonFont, white, new RectangleF(r.X + 3, r.Y + 23, r.Width - 6, 18), center);
+                g.DrawString(p.Name, buttonFont, white, new RectangleF(r.X + 3, r.Y + 23, r.Width - 6, 18),
+                    new StringFormat { Alignment = StringAlignment.Center });
                 if (_controller.IsBusy && _controller.BusyKey == p.Key)
                 {
                     using var pen = new Pen(p.Accent, 2);
@@ -210,6 +215,7 @@ sealed class DesktopWidgetForm : Form
                 }
             }
         }
+        if (RenderDiagnosticPath != null) bitmap.Save(RenderDiagnosticPath, ImageFormat.Png);
         Present(bitmap);
     }
 
@@ -229,8 +235,8 @@ sealed class DesktopWidgetForm : Form
         {
             var size = new Size(bitmap.Width, bitmap.Height); var source = Point.Empty;
             var blend = new Blend { Op = 0, Flags = 0, Alpha = 255, Format = 1 };
-            if (!UpdateLayeredWindow(Handle, screen, IntPtr.Zero, ref size, dc, ref source, 0, ref blend, 2))
-                System.Diagnostics.Trace.WriteLine($"UpdateLayeredWindow: {Marshal.GetLastWin32Error()}");
+            bool ok = UpdateLayeredWindow(Handle, screen, IntPtr.Zero, ref size, dc, ref source, 0, ref blend, 2);
+            LastPresentError = ok ? 0 : Marshal.GetLastWin32Error();
         }
         finally { SelectObject(dc, old); DeleteObject(hb); DeleteDC(dc); ReleaseDC(IntPtr.Zero, screen); }
     }
