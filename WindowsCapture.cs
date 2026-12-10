@@ -106,6 +106,27 @@ internal static class WindowsCapture
             var position = widget.DesktopScreenPosition;
             var point = new Point(position.X + 210, position.Y + 76);
             Check(WindowFromPoint(point) == widget.Handle, "Widget receives desktop clicks above wallpaper/icons; hit=" + DesktopHost.ClassName(WindowFromPoint(point)));
+            SetCursorPos(position.X + 160, position.Y + 76);
+            mouse_event(2, 0, 0, 0, UIntPtr.Zero);
+            mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+            await Wait(() => !controller.IsBusy && controller.ActiveProfile == "1", "Native desktop-widget click applies Quiet through PowerShell fixture");
+            SetCursorPos(position.X + 260, position.Y + 76);
+            mouse_event(2, 0, 0, 0, UIntPtr.Zero);
+            mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+            await Wait(() => !controller.IsBusy && controller.ActiveProfile == "2", "Native desktop-widget click restores Balance");
+            // Header drag is actual mouse input, not setting Location directly.
+            SetCursorPos(position.X + 75, position.Y + 25);
+            mouse_event(2, 0, 0, 0, UIntPtr.Zero);
+            await Task.Delay(100);
+            SetCursorPos(position.X + 99, position.Y + 5);
+            await Task.Delay(150);
+            mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+            await Task.Delay(200);
+            Check(widget.DesktopScreenPosition == new Point(position.X + 24, position.Y - 20), "Widget header drag moves on desktop");
+            Check(controller.Settings.WidgetX == widget.DesktopScreenPosition.X && controller.Settings.WidgetY == widget.DesktopScreenPosition.Y, "Dragged widget position saved");
+            position = widget.DesktopScreenPosition;
+            point = new Point(position.X + 210, position.Y + 76);
+            SetCursorPos(0, 0);
             Shot("after-widget-crystal", new Rectangle(position, widget.Size));
             Shot("after-desktop", screen);
             foreach (var material in new[] { "frost", "smoke" })
@@ -168,4 +189,6 @@ internal static class WindowsCapture
     }
     [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
     [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point point);
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
 }
