@@ -21,7 +21,8 @@ sealed class DesktopWidgetForm : Form
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public bool AllowRealClose { get; set; }
     internal int LastPresentError { get; private set; }
-    internal string? RenderDiagnosticPath { get; set; }
+    internal int InitialPresentError { get; private set; }
+    internal string? RenderDiagnosticPath;
 
     public DesktopWidgetForm(RyzenController controller, Action openMainWindow, Action exitApp)
     {
@@ -236,6 +237,16 @@ sealed class DesktopWidgetForm : Form
             var size = new Size(bitmap.Width, bitmap.Height); var source = Point.Empty;
             var blend = new Blend { Op = 0, Flags = 0, Alpha = 255, Format = 1 };
             bool ok = UpdateLayeredWindow(Handle, screen, IntPtr.Zero, ref size, dc, ref source, 0, ref blend, 2);
+            if (!ok)
+            {
+                InitialPresentError = Marshal.GetLastWin32Error();
+                // WinForms can initialize a layered Form with SetLayeredWindowAttributes.
+                // MSDN: ULW cannot be used again until WS_EX_LAYERED is cleared and reset.
+                var ex = GetWindowLongPtr(Handle, -20).ToInt64();
+                SetWindowLongPtr(Handle, -20, new IntPtr(ex & ~0x80000L));
+                SetWindowLongPtr(Handle, -20, new IntPtr(ex | 0x80000L));
+                ok = UpdateLayeredWindow(Handle, screen, IntPtr.Zero, ref size, dc, ref source, 0, ref blend, 2);
+            }
             LastPresentError = ok ? 0 : Marshal.GetLastWin32Error();
         }
         finally { SelectObject(dc, old); DeleteObject(hb); DeleteDC(dc); ReleaseDC(IntPtr.Zero, screen); }
@@ -249,6 +260,8 @@ sealed class DesktopWidgetForm : Form
     [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
     [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
     [DllImport("user32.dll", SetLastError = true)] static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr dstDC, IntPtr dst, ref Size size, IntPtr srcDC, ref Point src, int key, ref Blend blend, uint flags);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] static extern IntPtr SetWindowLongPtr(IntPtr hwnd, int index, IntPtr value);
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {

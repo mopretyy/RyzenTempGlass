@@ -107,7 +107,7 @@ internal static class WindowsCapture
             var position = widget.DesktopScreenPosition;
             var point = new Point(position.X + 210, position.Y + 76);
             Shot("diagnostic-desktop-widget", new Rectangle(position, widget.Size));
-            Check(widget.LastPresentError == 0, "UpdateLayeredWindow succeeds; error=" + widget.LastPresentError);
+            Check(widget.LastPresentError == 0, $"UpdateLayeredWindow succeeds; error={widget.LastPresentError}; initial={widget.InitialPresentError}");
             using (var pixels = new Bitmap(Path.Combine(output, "diagnostic-desktop-widget.png")))
             {
                 int bright = 0;

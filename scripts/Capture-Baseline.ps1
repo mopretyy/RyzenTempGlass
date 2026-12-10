@@ -52,7 +52,7 @@ try {
  [CaptureNative]::SetCursorPos(($r.Left+100),($r.Top+[int]($bounds.Height*.65))) | Out-Null
  [CaptureNative]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
  [CaptureNative]::mouse_event(4,0,0,0,[UIntPtr]::Zero)
- Start-Sleep -Seconds 2
+ Start-Sleep -Seconds 6
  [CaptureNative]::SetCursorPos(0,0) | Out-Null
  Shot 'before-main' $bounds
  Shot 'before-desktop' ([Windows.Forms.Screen]::PrimaryScreen.Bounds)
@@ -61,6 +61,7 @@ try {
  [CaptureNative]::mouse_event(4,0,0,0,[UIntPtr]::Zero)
  Start-Sleep -Milliseconds 700
  [CaptureNative]::SetCursorPos(0,0) | Out-Null
+ Start-Sleep -Milliseconds 400
  Shot 'before-settings' $bounds
 } finally {
  if (!$p.HasExited) { Stop-Process -Id $p.Id -Force }
