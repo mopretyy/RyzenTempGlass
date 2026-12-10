@@ -33,6 +33,7 @@ sealed class DesktopWidgetForm : Form
     Point _mouseDownFormPos;
     float _spinAngle;
 
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public bool AllowRealClose { get; set; }
 
     public DesktopWidgetForm(RyzenController controller, Action openMainWindow, Action exitApp)

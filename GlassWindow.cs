@@ -23,6 +23,7 @@ sealed class GlassWindow : Form
     readonly WebView2 _wv;
     bool _ready;
 
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public bool AllowRealClose { get; set; }
 
     public GlassWindow(RyzenController controller, Action resetWidgetPos, Action exitApp)
