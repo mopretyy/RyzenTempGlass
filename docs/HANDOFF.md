@@ -78,3 +78,4 @@
 - **2026-12-10**: Реализованы интерфейс v2 (`ui/index.html`), `GlassWindow`, `TrayManager`, `DesktopWidgetForm`, single-instance в `Program.cs`, обновлены `README.md` и unit-тесты `RyzenTempGlass.Tests`.
 - **2026-12-10**: Исключена папка `tests/**` из `RyzenTempGlass.csproj` (`DefaultItemExcludes`), чтобы основной проект не захватывал тестовые `.cs` файлы.
 - **2026-12-10**: Добавлен атрибут `DesignerSerializationVisibility.Hidden` на `AllowRealClose` в `GlassWindow` и `DesktopWidgetForm` (фикс `WFO1000` для .NET 10 WinForms).
+- **2026-12-10**: Включён `IncludeNativeLibrariesForSelfExtract=true` (чтобы `WebView2Loader.dll` зашивался внутрь одного `Ryzen Temp.exe`) и добавлен `try/catch` при инициализации WebView2.

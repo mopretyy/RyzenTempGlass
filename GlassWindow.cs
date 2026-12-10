@@ -53,8 +53,20 @@ sealed class GlassWindow : Form
         Load += async (_, _) =>
         {
             ApplyRoundedWindow();
-            await InitWebViewAsync();
-            PushStateToUi();
+            try
+            {
+                await InitWebViewAsync();
+                PushStateToUi();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    this,
+                    $"Не удалось запустить WebView2 (проверьте наличие Microsoft Edge WebView2 Runtime):\n\n{ex.Message}",
+                    "Ryzen Temp — Ошибка WebView2",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
         };
     }
 
