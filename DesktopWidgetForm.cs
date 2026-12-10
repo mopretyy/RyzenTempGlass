@@ -201,8 +201,8 @@ sealed class DesktopWidgetForm : Form
                 g.FillEllipse(accent, r.X + 9, r.Y + 10, 4, 4);
                 g.DrawString(p.Note, smallFont, selected ? accent : muted, r.X + 20, r.Y + 4);
                 using var buttonFont = new Font("Segoe UI", 8.1f, selected ? FontStyle.Bold : FontStyle.Regular);
-                g.DrawString(p.Name, buttonFont, white, new RectangleF(r.X + 3, r.Y + 23, r.Width - 6, 18),
-                    new StringFormat { Alignment = StringAlignment.Center });
+                using var center = new StringFormat { Alignment = StringAlignment.Center };
+                g.DrawString(p.Name, buttonFont, white, new RectangleF(r.X + 3, r.Y + 23, r.Width - 6, 18), center);
                 if (_controller.IsBusy && _controller.BusyKey == p.Key)
                 {
                     using var pen = new Pen(p.Accent, 2);

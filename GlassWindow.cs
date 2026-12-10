@@ -33,6 +33,7 @@ sealed class GlassWindow : Form
         _exitApp = exitApp;
 
         Text = "Ryzen Temp";
+        FormBorderStyle = FormBorderStyle.None;
         ClientSize = new Size(780, 650);
         MinimumSize = MaximumSize = Size;
         FormBorderStyle = FormBorderStyle.None;
