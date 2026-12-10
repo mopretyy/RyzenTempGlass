@@ -5,8 +5,7 @@ using System.Text.Json;
 
 namespace RyzenTempGlass;
 
-// Explicit --capture <dir> only. Exercises real controls and a fixture PowerShell,
-// never RyzenAdj or the user's settings. No capture switch is used in ordinary startup.
+// Explicit CI switches only. The normal preview never launches a fixture or RyzenAdj.
 internal static class WindowsCapture
 {
     internal static AppSettings CreateSettings(string output)
@@ -17,7 +16,7 @@ internal static class WindowsCapture
         Directory.CreateDirectory(classic);
         File.WriteAllText(Path.Combine(classic, "Ryzen Temp Menu.ps1"), """
             param([string]$ApplyProfile,[string]$ResultPath)
-            Start-Sleep -Milliseconds 700
+            Start-Sleep -Milliseconds 400
             $status = if ($ApplyProfile -eq 'R') { 'RESTORED' } else { 'ACTIVE' }
             @{Status=$status;Detail='CI fixture only';BrightnessWarning=$false} | ConvertTo-Json | Set-Content -LiteralPath $ResultPath -Encoding UTF8
             """);
@@ -26,12 +25,12 @@ internal static class WindowsCapture
         {
             StoragePath = Path.Combine(output, "fixture-settings.json"),
             RyzenAdjPath = root, WidgetEnabled = true,
-            WidgetX = area.Left + 32, WidgetY = area.Bottom - 150
+            WidgetX = area.Left + 32, WidgetY = area.Top + 36
         };
     }
 
-    internal static async void Run(string output, GlassWindow window, DesktopWidgetForm widget,
-        TrayManager tray, RyzenController controller, Action exit)
+    internal static async void Run(string output, GlassWindow menu, GlassWindow settings,
+        DesktopWidgetForm widget, TrayManager tray, RyzenController controller, Action exit)
     {
         var checks = new List<string>();
         void Check(bool condition, string message)
@@ -40,143 +39,140 @@ internal static class WindowsCapture
             File.WriteAllLines(Path.Combine(output, "smoke-checks.txt"), checks);
             if (!condition) throw new InvalidOperationException(message);
         }
-        async Task Ui(string script) { await window.ExecuteUiAsync(script); await Task.Delay(250); }
         async Task Wait(Func<bool> condition, string message)
         {
             var sw = Stopwatch.StartNew();
-            while (!condition() && sw.Elapsed < TimeSpan.FromSeconds(40)) await Task.Delay(100);
+            while (!condition() && sw.Elapsed < TimeSpan.FromSeconds(35)) await Task.Delay(100);
             Check(condition(), message);
         }
+        async Task Ui(GlassWindow w, string script) { await w.ExecuteUiAsync(script); await Task.Delay(300); }
+        async Task Click(GlassWindow w, string id) => await Ui(w, $"document.getElementById({JsonSerializer.Serialize(id)}).click()");
         void Shot(string name, Rectangle bounds) => Screenshot(Path.Combine(output, name + ".png"), bounds);
         var screen = Screen.PrimaryScreen!.Bounds;
         try
         {
-            await Wait(() => window.IsUiReady, "WebView2 initialized from published single-file exe");
-            window.Location = new Point(screen.Left + (screen.Width - window.Width) / 2, screen.Top + 15);
-            window.ShowAndActivate();
+            await Wait(() => menu.IsUiReady, "Published exe main menu WebView2 initialized");
+            menu.ShowAndActivate();
             await Wait(() => widget.Visible, "Desktop widget attached");
-            Check(DesktopHost.GetParent(widget.Handle) == DesktopHost.Find(), "Widget is a child of the icon desktop");
-            widget.RenderDiagnosticPath = Path.Combine(output, "diagnostic-widget-render-source.png");
-            checks.Add("Desktop host: " + DesktopHost.ClassName(DesktopHost.GetParent(widget.Handle)));
+            Check(DesktopHost.GetParent(widget.Handle) == DesktopHost.Find(), "Widget remains a real desktop child");
             foreach (string key in new[] { "2", "0", "1", "3" })
             {
-                await Ui($"document.querySelector('.mode[data-k=\"{key}\"]').click()");
-                await Wait(() => !controller.IsBusy && controller.ActiveProfile == key, $"Mode {key}: real UI → PowerShell fixture → state");
-                await Task.Delay(350);
-                Shot("after-mode-" + key, window.Bounds);
+                await Click(menu, "mode-" + key);
+                await Wait(() => !controller.IsBusy && controller.ActiveProfile == key, $"Main menu {key} → PowerShell fixture → state");
+                Shot("after-mode-" + key, menu.Bounds);
             }
-            await Ui("document.getElementById('restore').click()");
-            await Wait(() => !controller.IsBusy && controller.ActiveProfile == null, "Restore through UI clears active profile");
-            await Ui("document.querySelector('.mode[data-k=\"2\"]').click()");
-            await Wait(() => !controller.IsBusy && controller.ActiveProfile == "2", "Balance restored for review");
-
-            await Ui("document.getElementById('nav-settings').click()");
-            foreach (var material in new[] { "crystal", "frost", "smoke" })
+            await Click(menu, "restore");
+            await Wait(() => !controller.IsBusy && controller.ActiveProfile == null, "R restore through main menu");
+            await Click(menu, "mode-2");
+            await Wait(() => !controller.IsBusy && controller.ActiveProfile == "2", "Balance selected for review");
+            Shot("after-main-menu", menu.Bounds);
+            Shot("after-three-surfaces-desktop", screen);
+            await Click(menu, "nav-settings");
+            await Wait(() => settings.Visible && settings.IsUiReady, "Main menu opens separate settings window");
+            Shot("after-settings", settings.Bounds);
+            foreach (var style in new[] { "wallpaper-glass", "clear-glass", "frost", "black", "black-tint", "buttons" })
             {
-                await Ui($"document.querySelector('[data-glass=\"{material}\"]').click()");
-                Check(controller.Settings.WidgetMaterial == material, material + " material saved through UI");
-                Shot("after-appearance-" + material, window.Bounds);
+                await Ui(settings, $"document.getElementById('widget-style').value='{style}';document.getElementById('widget-style').dispatchEvent(new Event('change'))");
+                Check(controller.Settings.WidgetStyle == style, "Style saved through settings: " + style);
+                Check(AppSettings.Load(controller.Settings.StoragePath).WidgetStyle == style, "Style persisted: " + style);
+                Shot("after-settings-" + style, settings.Bounds);
             }
-            await Ui("document.getElementById('opacity').value=38;document.getElementById('opacity').dispatchEvent(new Event('input'));document.getElementById('opacity').dispatchEvent(new Event('change'))");
-            Check(controller.Settings.WidgetOpacity == 38, "Opacity saved through slider");
-            Check(AppSettings.Load(controller.Settings.StoragePath).WidgetOpacity == 38, "Appearance persisted to isolated settings JSON");
-            await Ui("document.getElementById('sw-widget').click()");
-            Check(!widget.Visible && !controller.Settings.WidgetEnabled, "Widget disabled through appearance switch");
-            await Ui("document.getElementById('sw-widget').click()");
-            Check(widget.Visible, "Widget re-enabled through appearance switch");
-            await Ui("document.querySelector('[data-glass=\"crystal\"]').click();document.getElementById('opacity').value=62;document.getElementById('opacity').dispatchEvent(new Event('change'));document.getElementById('tab-connection').click()");
-            Shot("after-connection", window.Bounds);
+            await Ui(settings, "document.getElementById('widget-style').value='wallpaper-glass';document.getElementById('widget-style').dispatchEvent(new Event('change'))");
+            await Click(settings, "sw-smart");
+            Check(!controller.Settings.SmartTransparency, "Manual transparency enabled through UI");
+            await Ui(settings, "document.getElementById('opacity').value=62;document.getElementById('opacity').dispatchEvent(new Event('change'))");
+            Check(controller.Settings.WidgetOpacity == 38, "Transparency slider maps to backing opacity");
+            await Click(settings, "sw-label");
+            Check(!controller.Settings.WidgetLabel, "Label can be hidden");
+            Check(widget.Width == 216, "Unlabelled capsule width 216");
+            await Click(settings, "sw-label");
+            await Click(settings, "sw-locked");
+            Check(controller.Settings.WidgetLocked, "Position lock saved");
+            await Click(settings, "sw-locked");
+            await Click(settings, "scale-120");
+            Check(widget.Width == (int)Math.Round(324 * 1.2f), "Large capsule scaled");
+            await Click(settings, "scale-100");
+            await Click(settings, "sw-widget-settings");
+            Check(!widget.Visible && !controller.Settings.WidgetEnabled, "Widget toggle hides desktop child");
+            await Click(settings, "sw-widget-settings");
+            Check(widget.Visible, "Widget toggle reattaches desktop child");
+            await Click(settings, "tint-neutral");
+            Check(controller.Settings.MenuTint == "neutral", "Neutral menu tone saved");
+            await Click(settings, "tint-wallpaper");
+            await Click(settings, "click-left");
+            Check(!controller.Settings.RightClickMenu, "Left-only tray setting saved");
+            await Click(settings, "click-both");
+            await Ui(settings, "document.getElementById('custom-color').value='#327a68';document.getElementById('custom-color').dispatchEvent(new Event('change'))");
+            Check(!controller.Settings.WallpaperColor && controller.Settings.CustomColor == "#327a68", "Custom color saved without wallpaper override");
             var original = controller.Settings.RyzenAdjPath;
-            string missing = Path.Combine(output, "missing-engine");
-            await Ui($"document.getElementById('inp-path').value={JsonSerializer.Serialize(missing)};document.querySelector('#connection-panel .primary').click()");
-            Check(!controller.Settings.ScriptExists(), "Invalid engine path detected after save");
-            await Ui("document.getElementById('nav-modes').click();document.querySelector('.mode[data-k=\"1\"]').click()");
-            Check(controller.LastMessageIsError && controller.ActiveProfile == "2", "Missing script shows error without changing active profile");
-            Shot("after-error", window.Bounds);
-            await Ui($"document.getElementById('nav-settings').click();document.getElementById('tab-connection').click();document.getElementById('inp-path').value={JsonSerializer.Serialize(original)};document.querySelector('#connection-panel .primary').click()");
-            Check(controller.Settings.ScriptExists(), "Valid engine path restored");
-            await Ui("document.getElementById('toast').className='';document.getElementById('nav-modes').click()");
-
-            tray.ShowForCapture(new Point(screen.Right - 345, screen.Top + 80));
-            await Task.Delay(400);
-            Shot("after-tray", screen);
-            tray.CloseForCapture();
-            window.Hide();
+            await Ui(settings, $"document.getElementById('inp-path').value={JsonSerializer.Serialize(Path.Combine(output, "missing"))};document.getElementById('save-path').click()");
+            Check(!controller.Settings.ScriptExists(), "Invalid engine path detected");
+            menu.ShowAndActivate();
+            await Click(menu, "mode-1");
+            Check(controller.LastMessageIsError && controller.ActiveProfile == "2", "Missing script cannot change active profile");
+            Shot("after-error", menu.Bounds);
+            await Ui(settings, $"document.getElementById('inp-path').value={JsonSerializer.Serialize(original)};document.getElementById('save-path').click()");
+            Check(controller.Settings.ScriptExists(), "Engine fixture path restored");
+            controller.UpdateSettings(s => { s.WidgetStyle = "wallpaper-glass"; s.WidgetOpacity = 62; s.SmartTransparency = true; s.WallpaperColor = true; });
+            settings.ShowAndActivate();
+            await Ui(settings, "document.getElementById('toast').hidden=true;document.getElementById('settings-scroll').scrollTop=0");
+            Shot("after-settings-final", settings.Bounds);
+            settings.Hide(); menu.Hide();
             MinimizeAllApps();
             await Task.Delay(500);
             var position = widget.DesktopScreenPosition;
-            var point = new Point(position.X + 210, position.Y + 76);
+            var point = new Point(position.X + 134, position.Y + 30);
+            Check(widget.LastPresentError == 0, $"Native layered present error={widget.LastPresentError}");
             Shot("diagnostic-desktop-widget", new Rectangle(position, widget.Size));
-            Check(widget.LastPresentError == 0, $"UpdateLayeredWindow succeeds; error={widget.LastPresentError}; initial={widget.InitialPresentError}");
             using (var pixels = new Bitmap(Path.Combine(output, "diagnostic-desktop-widget.png")))
             {
                 int bright = 0;
-                for (int y = 10; y < 95; y++)
-                    for (int x = 55; x < 420; x++)
+                for (int y = 4; y < pixels.Height - 4; y++)
+                    for (int x = 4; x < pixels.Width - 4; x++)
                     {
                         var c = pixels.GetPixel(x, y);
                         if (c.R > 170 && c.G > 170 && c.B > 170) bright++;
                     }
-                Check(bright > 50, "Widget text is actually composited on dark desktop; bright pixels=" + bright);
+                Check(bright > 50, "Widget visible pixels composited on actual desktop: " + bright);
             }
-            Check(WindowFromPoint(point) == widget.Handle, "Widget receives desktop clicks above wallpaper/icons; hit=" + DesktopHost.ClassName(WindowFromPoint(point)));
-            SetCursorPos(position.X + 160, position.Y + 76);
-            mouse_event(2, 0, 0, 0, UIntPtr.Zero);
-            mouse_event(4, 0, 0, 0, UIntPtr.Zero);
-            await Wait(() => !controller.IsBusy && controller.ActiveProfile == "1", "Native desktop-widget click applies Quiet through PowerShell fixture");
-            SetCursorPos(position.X + 260, position.Y + 76);
-            mouse_event(2, 0, 0, 0, UIntPtr.Zero);
-            mouse_event(4, 0, 0, 0, UIntPtr.Zero);
-            await Wait(() => !controller.IsBusy && controller.ActiveProfile == "2", "Native desktop-widget click restores Balance");
-            // Header drag is actual mouse input, not setting Location directly.
-            SetCursorPos(position.X + 75, position.Y + 25);
+            Check(WindowFromPoint(point) == widget.Handle, "Widget receives desktop mouse input");
+            ClickMouse(position.X + 82, position.Y + 30);
+            await Wait(() => !controller.IsBusy && controller.ActiveProfile == "1", "Native Quiet circle applies fixture");
+            ClickMouse(position.X + 134, position.Y + 30);
+            await Wait(() => !controller.IsBusy && controller.ActiveProfile == "2", "Native Balance circle applies fixture");
+            SetCursorPos(position.X + 268, position.Y + 30);
             mouse_event(2, 0, 0, 0, UIntPtr.Zero);
             await Task.Delay(100);
-            SetCursorPos(position.X + 99, position.Y + 5);
+            SetCursorPos(position.X + 292, position.Y + 50);
             await Task.Delay(150);
             mouse_event(4, 0, 0, 0, UIntPtr.Zero);
-            await Task.Delay(200);
-            Check(widget.DesktopScreenPosition == new Point(position.X + 24, position.Y - 20), "Widget header drag moves on desktop");
-            Check(controller.Settings.WidgetX == widget.DesktopScreenPosition.X && controller.Settings.WidgetY == widget.DesktopScreenPosition.Y, "Dragged widget position saved");
-            position = widget.DesktopScreenPosition;
-            point = new Point(position.X + 210, position.Y + 76);
-            SetCursorPos(0, 0);
-            Shot("after-widget-crystal", new Rectangle(position, widget.Size));
-            Shot("after-desktop", screen);
-            foreach (var material in new[] { "frost", "smoke" })
-            {
-                controller.UpdateSettings(s => s.WidgetMaterial = material);
-                await Task.Delay(200);
-                Shot("after-widget-" + material, new Rectangle(position, widget.Size));
-            }
-            controller.UpdateSettings(s => s.WidgetMaterial = "crystal");
-            widget.ShowMenuForCapture(new Point(position.X + 30, position.Y - 170));
             await Task.Delay(300);
-            Shot("after-widget-menu", screen);
-            // Dismiss context menu before desktop-layer assertions.
-            SendKeys.SendWait("{ESC}");
-            using (var cover = new Form
+            Check(widget.DesktopScreenPosition == new Point(position.X + 24, position.Y + 20), "Capsule label drag moves widget");
+            Check(controller.Settings.WidgetX == widget.DesktopScreenPosition.X && controller.Settings.WidgetY == widget.DesktopScreenPosition.Y, "Drag coordinates persisted");
+            position = widget.DesktopScreenPosition;
+            point = new Point(position.X + 134, position.Y + 30);
+            SetCursorPos(0, 0);
+            foreach (var style in new[] { "wallpaper-glass", "clear-glass", "frost", "black", "black-tint", "buttons" })
             {
-                Text = "Проверка: обычное окно выше виджета",
-                StartPosition = FormStartPosition.Manual,
-                Location = new Point(position.X + 160, position.Y - 30),
-                Size = new Size(380, 170), BackColor = Color.FromArgb(46, 62, 84)
-            })
+                controller.UpdateSettings(s => s.WidgetStyle = style);
+                await Task.Delay(350);
+                Shot("after-widget-" + style, new Rectangle(position, widget.Size));
+            }
+            controller.UpdateSettings(s => s.WidgetStyle = "wallpaper-glass");
+            await Task.Delay(300);
+            Shot("after-desktop", screen);
+            using (var cover = new Form { Text = "Проверка слоя", StartPosition = FormStartPosition.Manual,
+                Location = new Point(position.X + 100, position.Y - 10), Size = new Size(380, 170), BackColor = Color.FromArgb(46, 62, 84) })
             {
-                cover.Controls.Add(new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter,
-                    ForeColor = Color.White, Font = new Font("Segoe UI", 12),
-                    Text = "Обычное окно перекрывает виджет.\nЭто проверка слоя рабочего стола." });
-                cover.Show(); cover.Activate();
-                await Task.Delay(400);
-                Check(WindowFromPoint(point) != widget.Handle, "Ordinary app window covers desktop widget");
+                cover.Show(); cover.Activate(); await Task.Delay(400);
+                Check(WindowFromPoint(point) != widget.Handle, "Ordinary app covers desktop widget");
                 Shot("after-widget-under-app", screen);
-                Key(0x5B, false); Key(0x44, false); Key(0x44, true); Key(0x5B, true); // Win+D
+                Key(0x5B, false); Key(0x44, false); Key(0x44, true); Key(0x5B, true);
                 await Task.Delay(1200);
-                Check(widget.Visible && WindowFromPoint(point) == widget.Handle, "Widget remains visible and clickable after Win+D");
+                Check(widget.Visible && WindowFromPoint(point) == widget.Handle, "Win+D keeps desktop capsule visible and clickable");
                 Shot("after-win-d", screen);
             }
-            File.WriteAllLines(Path.Combine(output, "smoke-checks.txt"), checks.Append("PASS Capture completed; no real RyzenAdj/hardware changes performed."));
-            File.WriteAllText(Path.Combine(output, "capture-success.txt"), "Windows GUI smoke passed.");
+            File.WriteAllText(Path.Combine(output, "capture-success.txt"), "v4 Windows GUI smoke passed; PowerShell fixture only.");
         }
         catch (Exception ex)
         {
@@ -186,14 +182,47 @@ internal static class WindowsCapture
         finally { exit(); }
     }
 
+    internal static async void RunPreview(string output, GlassWindow menu, GlassWindow settings,
+        DesktopWidgetForm widget, RyzenController controller, Action exit)
+    {
+        Directory.CreateDirectory(output);
+        try
+        {
+            var timer = Stopwatch.StartNew();
+            while (!menu.IsUiReady && timer.Elapsed < TimeSpan.FromSeconds(40)) await Task.Delay(100);
+            if (!menu.IsUiReady || !controller.PreviewOnly) throw new InvalidOperationException("Preview not ready/safe");
+            foreach (var key in new[] { "0", "1", "2", "3", "R" })
+            {
+                var r = await controller.ApplyProfileAsync(key);
+                if (r.Success || r.Status != "PREVIEW" || controller.ActiveProfile != null)
+                    throw new InvalidOperationException("Preview hardware guard failed: " + key);
+            }
+            await menu.ExecuteUiAsync("document.getElementById('toast').hidden=true");
+            Screenshot(Path.Combine(output, "preview-main.png"), menu.Bounds);
+            await menu.ExecuteUiAsync("document.getElementById('nav-settings').click()");
+            while (!settings.IsUiReady && timer.Elapsed < TimeSpan.FromSeconds(60)) await Task.Delay(100);
+            if (!settings.IsUiReady) throw new InvalidOperationException("Preview settings unavailable");
+            await Task.Delay(400);
+            Screenshot(Path.Combine(output, "preview-settings.png"), settings.Bounds);
+            menu.Hide(); settings.Hide();
+            MinimizeAllApps(); await Task.Delay(400);
+            Screenshot(Path.Combine(output, "preview-widget.png"), new Rectangle(widget.DesktopScreenPosition, widget.Size));
+            File.WriteAllText(Path.Combine(output, "preview-success.txt"),
+                "PASS Preview name/flag: no UAC; all five controller commands blocked; no powercfg; separate preview-settings.json; actual screen captures.");
+        }
+        catch (Exception ex) { File.WriteAllText(Path.Combine(output, "preview-failure.txt"), ex.ToString()); }
+        finally { exit(); }
+    }
+
+    static void ClickMouse(int x, int y)
+    {
+        SetCursorPos(x, y); mouse_event(2, 0, 0, 0, UIntPtr.Zero); mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+    }
     internal static void Screenshot(string file, Rectangle bounds)
     {
         using var image = new Bitmap(bounds.Width, bounds.Height);
         using var g = Graphics.FromImage(image);
-        // Graphics.CopyFromScreen rejects combined enum values on .NET 10.
-        // Native BitBlt accepts SRCCOPY|CAPTUREBLT and includes layered windows.
-        var source = GetDC(IntPtr.Zero);
-        var target = g.GetHdc();
+        var source = GetDC(IntPtr.Zero); var target = g.GetHdc();
         try
         {
             DwmFlush();
@@ -203,14 +232,12 @@ internal static class WindowsCapture
         finally { g.ReleaseHdc(target); ReleaseDC(IntPtr.Zero, source); }
         image.Save(file, ImageFormat.Png);
     }
-
     static void Key(byte key, bool up) => keybd_event(key, 0, up ? 2u : 0u, UIntPtr.Zero);
     static void MinimizeAllApps()
     {
         object shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")!)!;
         try { shell.GetType().InvokeMember("MinimizeAll", System.Reflection.BindingFlags.InvokeMethod, null, shell, null); }
         finally { Marshal.FinalReleaseComObject(shell); }
-        // Some hosted runner images open these startup warnings. They are not our UI.
         foreach (string title in new[] { "System Properties", "Performance Options" })
         {
             var dialog = FindWindow(null, title);

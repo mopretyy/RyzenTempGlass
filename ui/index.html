@@ -1,72 +1,271 @@
 <!doctype html>
 <html lang="ru">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ryzen Temp</title>
 <style>
-:root{color-scheme:dark;--bg:#101723;--panel:#192333;--line:#2b3a4f;--text:#edf4fc;--muted:#a3b3c8;--ice:#80caff;--jade:#66ddb5;--iris:#b9abff;--peach:#ffbd85}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:13px "Segoe UI Variable","Segoe UI",sans-serif;user-select:none;overflow:hidden}button,input,select{font:inherit}button{color:inherit;cursor:pointer}button:disabled{opacity:.48;cursor:wait}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ice);outline-offset:3px}button{transition:background .15s,border-color .15s,transform .15s}button:active:not(:disabled){transform:translateY(1px)}svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}button svg{pointer-events:none}
-#bar{height:46px;display:flex;align-items:center;justify-content:space-between;padding:0 12px 0 20px;border-bottom:1px solid var(--line);background:#121c29}.brand{display:flex;align-items:center;gap:10px;font-weight:650;letter-spacing:.3px}.brand svg{color:var(--ice)}.version{color:var(--muted);font-size:10px;font-weight:500;border:1px solid var(--line);border-radius:5px;padding:2px 6px}.bar-actions{display:flex;gap:4px}.icon-btn{display:grid;place-items:center;width:32px;height:29px;border:0;border-radius:7px;background:transparent;color:var(--muted)}.icon-btn:hover{background:var(--line);color:white}.icon-btn.close:hover{background:#833c4d}.icon-btn svg{width:15px;height:15px}
-.shell{display:grid;grid-template-columns:164px 1fr;height:calc(100vh - 46px)}aside{padding:24px 12px;background:#121c29;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:6px}.eyebrow{font-size:10px;letter-spacing:1.8px;text-transform:uppercase;color:var(--muted);font-weight:600}aside .eyebrow{padding:0 12px;margin-bottom:12px}.nav-btn{display:flex;align-items:center;gap:10px;border:1px solid transparent;background:transparent;color:var(--muted);padding:11px 12px;text-align:left;border-radius:10px;font-weight:550}.nav-btn.active{color:var(--ice);background:#203349;border-color:#344e69}.nav-btn:hover:not(.active){background:var(--panel)}.nav-btn svg{width:17px;height:17px}.aside-foot{margin-top:auto;padding:12px;color:var(--muted);font-size:11px;line-height:1.6}.aside-foot strong{display:block;color:#d0dced;font-size:12px}.aside-foot .tiny-line{width:25px;height:2px;background:var(--ice);margin-bottom:12px}
-main{overflow:auto;padding:25px 26px 18px;background:radial-gradient(ellipse at 95% 0,#22324855,transparent 55%),var(--bg)}.page{display:none}.page.active{display:block}.heading{display:flex;align-items:start;justify-content:space-between;gap:12px;margin-bottom:18px}h1{font-size:26px;letter-spacing:-.8px;margin:4px 0 3px;font-weight:650}p{margin:0;color:var(--muted);line-height:1.5}h2{font-size:14px;margin:0;font-weight:600}.muted{color:var(--muted)}.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:20px;padding:6px 10px;font-size:10px;white-space:nowrap}.chip i{width:5px;height:5px;border-radius:50%;background:var(--jade)}.chip.bad i{background:var(--peach)}
-.hero{display:flex;align-items:center;gap:20px;min-height:102px;padding:16px 20px;margin-bottom:14px;border:1px solid #3b4e68;border-radius:17px;background:linear-gradient(110deg,#26394d,#1a2637 65%);position:relative;overflow:hidden}.hero:after{content:"";position:absolute;right:-35px;top:-70px;width:230px;height:230px;border:1px solid #80caff16;border-radius:50%;box-shadow:0 0 0 22px #80caff06,0 0 0 46px #80caff04;pointer-events:none}.power{width:68px;height:68px;border-radius:50%;display:grid;place-items:center;border:1px solid #80caff44;background:linear-gradient(145deg,#80caff20,#80caff05);box-shadow:inset 0 1px #ffffff20;flex-shrink:0;color:var(--ice)}.power svg{width:30px;height:30px}.hero h2{font-size:24px;letter-spacing:-.5px;margin:4px 0}.hero p{font-size:11px;max-width:330px}.hero .eyebrow{font-size:9px}.busy .power{animation:pulse 1s infinite alternate}.section-label{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.section-label span{font-size:10px;color:var(--muted)}
-#grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.mode{position:relative;min-height:120px;overflow:hidden;text-align:left;border-radius:14px;padding:14px;border:1px solid var(--line);background:linear-gradient(125deg,color-mix(in srgb,var(--c) 7%,#192333),#192333)}.mode:hover:not(:disabled){border-color:color-mix(in srgb,var(--c) 65%,#2b3a4f);background:linear-gradient(120deg,color-mix(in srgb,var(--c) 14%,#192333),#192333)}.mode.on{border-color:var(--c);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 15%,transparent)}.mode-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.mode-icon{display:grid;place-items:center;width:31px;height:31px;border-radius:9px;background:color-mix(in srgb,var(--c) 15%,transparent);color:var(--c)}.mode-icon svg{width:18px;height:18px}.mode-title{display:flex;align-items:baseline;justify-content:space-between;gap:5px}.mode strong{font-size:16px;font-weight:600;letter-spacing:-.2px}.mode .limit{font-size:18px;color:var(--c);font-weight:600;font-variant-numeric:tabular-nums}.mode small{display:block;color:var(--muted);font-size:10px;margin-top:5px}.key{font-size:10px;color:var(--muted);border:1px solid var(--line);background:#10172355;padding:2px 5px;border-radius:5px}.selected{font-size:9px;font-weight:600;color:var(--c);display:none}.mode.on .selected{display:block}.mode.on .key{display:none}.mode.wait{animation:pulse .7s infinite alternate}.footer{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px}.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:#202e40;border:1px solid #364961;border-radius:9px;padding:9px 12px;font-size:11px;font-weight:550}.btn:hover{background:#2b3d53;border-color:#5a7494}.btn svg{width:14px;height:14px}.btn.primary{background:#b3ddff;color:#13273a;border-color:#b3ddff}.btn.primary:hover{background:#d0eaff}.btn.quiet{background:transparent;color:var(--muted)}.note{font-size:10px;color:var(--muted);line-height:1.5}.footer .note{max-width:190px;text-align:right}
-#script-warn{display:none;border:1px solid #866344;background:#3b2b21;color:#ffd3ab;padding:9px 12px;border-radius:10px;margin-bottom:12px;font-size:11px;align-items:center;justify-content:space-between;gap:8px}#script-warn.show{display:flex}#script-warn button{border:0;background:transparent;color:#ffddbd;text-decoration:underline;font-size:11px;padding:0}
-.tabs{display:flex;gap:5px;background:#0d1420;padding:4px;border:1px solid var(--line);border-radius:10px;margin-bottom:16px}.tab{flex:1;border:0;border-radius:6px;padding:8px;background:transparent;color:var(--muted);font-size:11px}.tab.active{background:#293a50;color:var(--text)}.tab-panel{display:none}.tab-panel.active{display:block}.preview{border-radius:14px;position:relative;overflow:hidden;min-height:140px;display:flex;align-items:center;justify-content:center;background:repeating-radial-gradient(ellipse at 85% 110%,transparent 0 18px,#ac78ff40 19px 20px,transparent 21px 34px),linear-gradient(135deg,#101e37,#30294d);border:1px solid #43536c;margin-bottom:15px}.preview-label{position:absolute;top:12px;left:14px;font-size:9px;letter-spacing:1.4px;color:#c9cce0}.mini-widget{width:390px;padding:12px 15px 13px;border-radius:19px;background:linear-gradient(120deg,#c4dfff38,#162238b0);border:1px solid #d5e7ff75;box-shadow:inset 0 1px #ffffff60,0 9px 26px #0005}.mini-top{display:flex;justify-content:space-between;font-size:10px;color:#edf4fc;margin-bottom:10px}.mini-modes{display:flex;gap:5px}.mini-modes span{flex:1;font-size:10px;text-align:center;padding:8px 2px;border-radius:8px;background:#0a11284d;border:1px solid #ffffff22}.mini-modes span:nth-child(3){background:#b9abff33;border-color:#b9abff88;color:#e1d9ff}.preview .note{position:absolute;bottom:7px;right:12px;font-size:8px;color:#d1d6e5}
-.control-card{padding:14px 16px;background:var(--panel);border:1px solid var(--line);border-radius:12px;margin-bottom:10px}.row{display:flex;align-items:center;justify-content:space-between;gap:16px}.row+.row{border-top:1px solid var(--line);padding-top:13px;margin-top:13px}.row strong{font-size:12px;font-weight:550}.row p{font-size:10px;margin-top:3px}.switch{width:36px;height:21px;border-radius:20px;position:relative;background:#425269;border:0;flex-shrink:0}.switch:after{content:"";position:absolute;left:3px;top:3px;width:15px;height:15px;background:white;border-radius:50%;transition:transform .15s}.switch.on{background:#4784b2}.switch.on:after{transform:translateX(15px)}.segments{display:flex;gap:5px;margin-top:10px}.segment{flex:1;border:1px solid #3e5069;border-radius:8px;background:#101b29;padding:9px 6px;font-size:11px;color:var(--muted)}.segment.active{border-color:var(--ice);background:#28415a;color:var(--ice)}.slider-row{display:flex;gap:15px;align-items:center;margin-top:12px}input[type=range]{accent-color:var(--ice);width:100%;height:5px;cursor:pointer}output{font-size:12px;font-variant-numeric:tabular-nums;color:var(--ice);min-width:32px}input[type=text]{min-width:0;width:100%;border:1px solid #43546d;background:#0f1927;color:var(--text);padding:11px;border-radius:8px;font-size:12px;user-select:text}.path-row{display:flex;gap:8px;margin:12px 0}.connection-illustration{height:90px;display:flex;align-items:center;gap:18px}.connection-illustration .power{width:54px;height:54px}.connection-illustration h2{font-size:17px;margin-bottom:5px}.path-hint{font-size:11px;margin:9px 0}.path-hint.ok{color:var(--jade)}.path-hint.bad{color:var(--peach)}.info-box{padding:12px 14px;border-left:2px solid #5e789a;background:#1d2b3e;margin:15px 0;font-size:11px;color:var(--muted);line-height:1.6}.settings-footer{display:flex;align-items:center;justify-content:space-between;margin-top:12px}.link{border:0;background:none;color:var(--muted);padding:5px 0;font-size:11px}.link:hover{color:var(--text)}
-.appearance-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.appearance-grid .control-card{min-width:0}
-#toast{display:none;position:fixed;bottom:20px;left:186px;right:24px;z-index:10;border:1px solid #6382a5;background:#243952;color:#edf4fc;border-radius:12px;box-shadow:0 10px 40px #0008;padding:13px 38px 13px 15px;font-size:12px;line-height:1.5;user-select:text;max-height:160px;overflow:auto}#toast.show{display:block}#toast.bad{border-color:#b97b61;background:#422e2a;color:#ffe0ca}#toast button{position:absolute;right:8px;top:8px;border:0;background:none;color:inherit;font-size:18px}
-@keyframes pulse{to{opacity:.6}}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}@media(max-width:650px){.shell{grid-template-columns:125px 1fr}aside{padding:20px 8px}.nav-btn{padding:10px 8px;font-size:11px}main{padding:18px}.hero{padding:12px;gap:12px}.hero h2{font-size:21px}.power{width:50px;height:50px}.mode{padding:11px}.mode strong{font-size:14px}.mini-widget{width:92%}.footer .note{max-width:150px}#toast{left:140px}}
-</style></head>
+/* Approved v5: neutral, low-saturation glass; native host supplies desktop blur.
+   No wallpaper screenshots, fake CPU readings, external fonts or network assets. */
+:root{color-scheme:dark;--text:rgba(255,255,255,.93);--muted:rgba(255,255,255,.58);--line:rgba(255,255,255,.09);--surface:rgba(255,255,255,.055);--rim:rgba(255,255,255,.26)}
+*{box-sizing:border-box}
+html,body{margin:0;min-width:280px;min-height:100%;background:transparent}
+body{font-family:"Segoe UI Variable","Segoe UI",system-ui,sans-serif;font-size:13px;color:var(--text);letter-spacing:-.01em;-webkit-font-smoothing:antialiased;user-select:none}
+button,input,select{font:inherit}
+button{color:inherit;cursor:pointer;border:0;text-align:left}
+button:disabled,input:disabled{cursor:default;opacity:.42}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #fff;outline-offset:3px}
+button:hover:not(:disabled){background-color:rgba(255,255,255,.12)}
+button:active:not(:disabled){filter:brightness(.86)}
+button,input,select{transition:background-color .12s}
+[hidden]{display:none!important}
+.g{display:inline-flex;width:17px;height:17px;align-items:center;justify-content:center;flex:none;pointer-events:none}
+.g svg{width:100%;height:100%}.g.battery{width:21px;height:13px}
+.glass{position:relative;background:rgba(var(--glass-rgb,22,21,28),.54);backdrop-filter:blur(36px) saturate(80%) brightness(.92);-webkit-backdrop-filter:blur(36px) saturate(80%) brightness(.92);box-shadow:inset 0 0 22px rgba(255,255,255,.04);isolation:isolate}
+.glass:before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;background:linear-gradient(175deg,rgba(255,255,255,.075),transparent 42%)}
+.glass:after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;padding:1px;background:linear-gradient(140deg,rgba(255,255,255,.42),rgba(255,255,255,.11) 28%,rgba(255,255,255,.025) 52%,rgba(255,255,255,.08) 78%,rgba(255,255,255,.25));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+.group,.mode{border-radius:14px;background:var(--surface);box-shadow:inset 0 1px 1px rgba(255,255,255,.18),inset 0 -1px 2px rgba(255,255,255,.035)}
+#home-page{width:min(100%,360px);height:354px;padding:10px 12px 8px;border-radius:24px;overflow:auto;scrollbar-width:thin;scrollbar-color:#ffffff30 transparent}
+.main-header{display:flex;align-items:center;justify-content:space-between;padding:2px 6px 12px;font-size:13px;font-weight:600;min-height:32px}
+#active-name{color:var(--muted);font-weight:500}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mode{display:flex;align-items:center;gap:10px;padding:10px;height:60px;min-width:0}
+.circle{width:34px;height:34px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.10);box-shadow:inset 0 1px 1px rgba(255,255,255,.35),0 1px 4px rgba(0,0,0,.2)}
+.mode strong{display:block;font-size:13px;font-weight:600;white-space:nowrap}.mode small{display:block;font-size:11px;color:var(--muted);margin-top:1px}
+.mode.on{background:rgba(255,255,255,.13)}.mode.on .circle{background:linear-gradient(180deg,#fff,#e9e8ef);color:#1c1c1e}
+.mode.wait .circle{animation:breathe .8s infinite alternate}
+.quick{margin-top:8px;padding:4px 0}
+.row{display:flex;align-items:center;gap:10px;min-height:40px;padding:8px 12px}
+.row+.row{border-top:.5px solid var(--line)}
+.row>label,.row>.label{min-width:0;flex:1}
+.full{width:100%;background:none}
+.shortcut{margin-left:auto;color:var(--muted);font-size:11px;border:.5px solid rgba(255,255,255,.25);padding:1px 6px;border-radius:5px}
+.switch{position:relative;flex:none;margin-left:auto;width:32px;height:19px;border-radius:12px;background:rgba(255,255,255,.17);padding:0}
+.switch:after{content:"";position:absolute;left:2px;top:2px;width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #0005}
+.switch[aria-checked=true]{background:rgba(235,235,245,.85)}.switch[aria-checked=true]:after{left:15px}
+.menu{padding:6px 4px 0}.menu button{display:flex;align-items:center;gap:10px;width:100%;padding:5px 10px;border-radius:7px;background:none;font-size:13px}
+.menu .g{color:rgba(255,255,255,.7)}
+.warning{font-size:10px;color:#e4c7a2;padding:3px 8px 0}
+.warning button{font-size:inherit;background:none;color:inherit;text-decoration:underline;padding:0}
+#settings-page{width:min(100%,580px);height:100dvh;max-height:740px;min-height:260px;border-radius:22px;overflow:hidden;background:rgba(var(--glass-rgb,22,21,28),.60)}
+.titlebar{position:relative;height:46px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600}
+.window-button{position:absolute;top:13px;right:14px;width:22px;height:22px;border-radius:50%;padding:4px;background:rgba(255,255,255,.12);color:rgba(255,255,255,.75)}
+.window-button .g{width:14px;height:14px}
+.back{left:14px;right:auto;background:none}
+.settings-body{height:calc(100% - 46px);overflow:auto;overscroll-behavior:contain;padding:0 20px 18px;scrollbar-width:thin;scrollbar-color:#ffffff30 transparent}
+.section-title{font-size:11px;font-weight:600;color:var(--muted);margin:12px 10px 6px}
+.settings-body .row{min-height:40px;font-size:13px;font-weight:500}
+.ic{width:26px;height:26px;border-radius:7px;background:rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;flex:none}
+.ic .g{width:15px;height:15px}
+.indent{padding-left:48px}
+.sub{display:block;font-size:11px;font-weight:400;color:var(--muted);margin-top:2px;line-height:1.3}
+.auto-row{align-items:flex-start}.auto-row .switch{margin-top:5px}
+select{max-width:235px;border:1px solid rgba(255,255,255,.15);border-radius:7px;background:rgba(255,255,255,.08);color:var(--text);padding:4px 24px 4px 9px}
+option{background:#29282e;color:#fff}
+.segments{display:flex;margin-left:auto;flex:none;gap:1px;padding:2px;background:rgba(255,255,255,.08);border-radius:7px}
+.segments button{padding:4px 10px;border-radius:5px;background:none;font-size:12px;white-space:nowrap;color:rgba(255,255,255,.75);text-align:center}
+.segments button[aria-pressed=true]{background:rgba(255,255,255,.22);color:#fff;box-shadow:0 1px 2px #0004}
+input[type=range]{min-width:70px;width:145px;height:4px;accent-color:#eee;margin-left:auto}
+output{font-variant-numeric:tabular-nums;color:var(--muted);width:38px;text-align:right;font-size:12px}
+.colors{display:flex;gap:7px;align-items:center;margin-left:auto;flex:none}
+.swatch{width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 .5px #ffffff60;padding:0;background:var(--color)}
+.swatch[aria-pressed=true]{box-shadow:0 0 0 2px #16151c,0 0 0 3.5px #fff}
+.color-picker{position:relative;display:flex;align-items:center;font-size:12px;color:var(--muted);cursor:pointer;padding:4px}
+#custom-color{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.color-picker:focus-within{outline:2px solid white;border-radius:4px}
+.btn{background:rgba(255,255,255,.12);border-radius:6px;padding:5px 10px;font-size:12px;text-align:center;white-space:nowrap}
+.path-row{flex-wrap:wrap}
+input[type=text]{color:var(--text);background:rgba(0,0,0,.16);border:1px solid rgba(255,255,255,.15);border-radius:6px;padding:6px 8px;width:100%;min-width:0;user-select:text;font-size:12px}
+.path-field{display:flex;gap:6px;width:100%;padding-left:36px}
+.status{margin-left:auto;font-size:12px;color:var(--muted);text-align:right;overflow-wrap:anywhere}
+.path-note{padding:0 12px 8px 48px;font-size:10px;color:var(--muted);line-height:1.4}
+.settings-footer{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:13px 2px 0}
+.link{background:none;color:var(--muted);padding:3px;font-size:11px}
+#toast{position:fixed;z-index:10;bottom:12px;left:12px;width:calc(100% - 24px);max-width:552px;padding:12px 36px 12px 14px;border:1px solid #ffffff40;border-radius:12px;background:#302f36;box-shadow:0 8px 25px #0005;user-select:text;font-size:12px;line-height:1.5;max-height:150px;overflow:auto}
+#toast.bad{background:#3b302c;border-color:#a18770}
+#toast-close{position:absolute;right:5px;top:5px;background:none;padding:5px}
+@keyframes breathe{to{opacity:.4}}
+@media(max-width:500px){.settings-body{padding:0 12px 16px}.indent{padding-left:12px}.settings-body .row{gap:8px}.ic{width:22px;height:22px}.segments button{padding:4px 7px}.auto-row{flex-wrap:wrap}.colors{gap:6px}.color-row{flex-wrap:wrap}.path-note{padding-left:12px}.path-field{padding-left:0}.menu-tint-row{flex-wrap:wrap}.menu-tint-row .segments{max-width:100%}select{max-width:190px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(forced-colors:active){.group,.mode,.glass{border:1px solid CanvasText}.switch,.btn,.segments button{border:1px solid ButtonText}.mode.on{outline:2px solid Highlight}}
+</style>
+</head>
 <body>
-<header id="bar" onmousedown="drag(event)"><div class="brand"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></svg>Ryzen Temp <span class="version">3.0</span></div><div class="bar-actions"><button class="icon-btn" onclick="send({cmd:'minimize'})" aria-label="Свернуть"><svg viewBox="0 0 16 16"><path d="M4 8h8"/></svg></button><button class="icon-btn close" onclick="send({cmd:'closeToTray'})" aria-label="Скрыть в трей"><svg viewBox="0 0 16 16"><path d="m4 4 8 8m0-8-8 8"/></svg></button></div></header>
-<div class="shell"><aside><div class="eyebrow">Управление</div><button id="nav-modes" class="nav-btn active" onclick="navigate('modes')"><svg viewBox="0 0 24 24"><path d="m13 2-9 12h7l-1 8 10-13h-7z"/></svg>Режимы</button><button id="nav-settings" class="nav-btn" onclick="navigate('settings')"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3" fill="#121c29"/><circle cx="15" cy="17" r="3" fill="#121c29"/></svg>Настройки</button><div class="aside-foot"><div class="tiny-line"></div><strong>Твой ритм.<br>Твой Ryzen.</strong>Контроль без лишнего шума.</div></aside>
-<main>
-<section id="modes-page" class="page active"><div class="heading"><div><div class="eyebrow">Панель управления</div><h1>Выбери свой ритм</h1><p>От тишины до полной отдачи.</p></div><span class="chip" id="connection-chip"><i></i><span>Подключено</span></span></div>
-<div id="script-warn" role="status"><span>Не найден скрипт RyzenAdj</span><button onclick="navigate('settings');selectTab('connection')">Подключить →</button></div>
-<div class="hero" id="hero"><div class="power"><svg viewBox="0 0 24 24"><path d="M12 3v9M6.3 5.7a8 8 0 1 0 11.4 0"/></svg></div><div><div class="eyebrow" id="active-label">Текущий режим</div><h2 id="active-name">Не определён</h2><p id="active-desc">Выбери режим ниже. Текущий план питания пока не распознан.</p></div></div>
-<div class="section-label"><h2>Режимы питания</h2><span>Переключение одним нажатием</span></div><div id="grid"></div>
-<div class="footer"><button class="btn quiet" id="restore" onclick="apply('R')"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/></svg>Прежний план <span class="key">R</span></button><div class="note">°C — лимиты профилей,<br>не текущая температура процессора</div></div>
+<section id="home-page" class="glass" aria-label="Основное меню Ryzen Temp">
+ <header id="main-bar" class="main-header"><span>Ryzen Temp</span><span id="active-name" role="status">Не определён</span></header>
+ <div id="grid" class="grid" aria-label="Режимы питания"></div>
+ <div class="group quick">
+  <div class="row"><span class="g" data-icon="widget"></span><label id="widget-main-label">Виджет на рабочем столе</label><button id="sw-widget" class="switch" role="switch" aria-checked="true" aria-labelledby="widget-main-label"></button></div>
+  <button id="restore" class="row full"><span class="g" data-icon="reset"></span>Вернуть прежний план<span class="shortcut">R</span></button>
+ </div>
+ <nav class="menu" aria-label="Приложение">
+  <button id="nav-settings"><span class="g" data-icon="gear"></span>Настройки…</button>
+  <button id="exit-main"><span class="g" data-icon="exit"></span>Выйти из Ryzen Temp</button>
+ </nav>
+ <div id="script-warn" class="warning" hidden>Не найден скрипт. <button id="connect-main">Подключить RyzenAdj…</button></div>
+ <div id="preview-note" class="warning" hidden>Предпросмотр · режимы не применяются</div>
 </section>
-<section id="settings-page" class="page"><div class="heading"><div><div class="eyebrow">Сделай по-своему</div><h1>Настройки</h1><p>Стекло, которое вписывается в твой рабочий стол.</p></div></div>
-<div class="tabs" role="tablist" aria-label="Раздел настроек"><button id="tab-appearance" class="tab active" role="tab" aria-selected="true" onclick="selectTab('appearance')">Виджет и внешний вид</button><button id="tab-connection" class="tab" role="tab" aria-selected="false" onclick="selectTab('connection')">Подключение RyzenAdj</button></div>
-<div id="appearance-panel" class="tab-panel active">
-<div class="preview"><span class="preview-label">ПРЕДПРОСМОТР СТЕКЛА</span><div class="mini-widget" id="mini-widget"><div class="mini-top"><span>⠿ &nbsp; Ryzen Temp</span><span>Баланс · 75°</span></div><div class="mini-modes"><span>Автономный</span><span>Тихий</span><span>Баланс</span><span>Мощный</span></div></div><span class="note">Образец оформления · не показания ПК</span></div>
-<div class="control-card"><div class="row"><div><strong>Виджет на рабочем столе</strong><p>Над обоями и иконками, но всегда под окнами.</p></div><button id="sw-widget" class="switch on" role="switch" aria-label="Виджет на рабочем столе" aria-checked="true" onclick="send({cmd:'setWidgetEnabled',enabled:!state.widgetEnabled})"></button></div></div>
-<div class="appearance-grid"><div class="control-card"><strong>Характер стекла</strong><div class="segments" aria-label="Материал стекла"><button class="segment" data-glass="crystal" onclick="appearance({widgetMaterial:'crystal'})">Кристалл</button><button class="segment" data-glass="frost" onclick="appearance({widgetMaterial:'frost'})">Матовое</button><button class="segment" data-glass="smoke" onclick="appearance({widgetMaterial:'smoke'})">Дымчатое</button></div></div>
-<div class="control-card"><div class="row"><div><strong>Плотность стекла</strong><p>Меньше — обои виднее.</p></div><output id="opacity-value">62%</output></div><div class="slider-row"><input id="opacity" type="range" min="25" max="90" step="1" aria-label="Плотность стекла" oninput="previewOpacity(this.value)" onchange="appearance({widgetOpacity:+this.value})"></div></div></div>
-<div class="settings-footer"><button class="btn quiet" onclick="send({cmd:'resetWidgetPos'})">Вернуть виджет в угол</button><span class="note" id="appearance-status" role="status">Изменения сохраняются сразу</span></div>
-</div>
-<div id="connection-panel" class="tab-panel"><div class="control-card"><div class="connection-illustration"><div class="power"><svg viewBox="0 0 24 24"><path d="M8 3v5m8-5v5M6 8h12v4a6 6 0 0 1-12 0zm6 10v4"/></svg></div><div><h2>Движок RyzenAdj</h2><p>Подключи скрипт, который управляет профилями.</p></div></div><label for="inp-path">Папка RyzenAdj</label><div class="path-row"><input id="inp-path" type="text" spellcheck="false" placeholder="D:\App\RyzenAdj"><button class="btn" onclick="send({cmd:'browseFolder'})">Обзор…</button></div><div class="path-hint" id="path-hint" role="status"></div><div class="info-box">В папке должен быть файл<br><strong>Ryzen Control Classic\Ryzen Temp Menu.ps1</strong><br>Можно выбрать и саму папку Ryzen Control Classic.</div><button class="btn primary" onclick="savePath()">Сохранить и проверить путь</button></div><div class="info-box">Программа запускает твой PowerShell-скрипт с правами администратора. Если он не ответит за 60 секунд, процесс будет остановлен. Температурные датчики приложение не читает.</div><div class="settings-footer"><span class="note">Закрытие окна скрывает программу в трей.</span><button class="link" onclick="send({cmd:'exitApp'})">Выйти из программы</button></div></div>
+<section id="settings-page" class="glass" aria-label="Настройки" hidden>
+ <header id="bar" class="titlebar"><button id="nav-home" class="window-button back" aria-label="К основному меню"><span class="g" data-icon="back"></span></button>Настройки<button id="close-settings" class="window-button" aria-label="Скрыть в трей"><span class="g" data-icon="close"></span></button></header>
+ <main class="settings-body" id="settings-scroll" tabindex="0" aria-label="Параметры приложения">
+  <section id="appearance-panel" aria-labelledby="appearance-heading">
+   <h2 id="appearance-heading" class="section-title">Виджет</h2>
+   <div class="group">
+    <div class="row"><span class="ic"><span class="g" data-icon="widget"></span></span><label id="widget-settings-label">Показывать на рабочем столе</label><button id="sw-widget-settings" class="switch" role="switch" aria-checked="true" aria-labelledby="widget-settings-label"></button></div>
+    <div class="row indent"><label for="widget-style">Стиль</label><select id="widget-style"><option value="black">Чёрный · без жидкого стекла</option><option value="black-tint">Чёрный + цвет обоев</option><option value="clear-glass">Жидкое стекло</option><option value="wallpaper-glass" selected>Жидкое стекло + цвет обоев</option><option value="frost">Матовое стекло</option><option value="buttons">Только кнопки</option></select></div>
+    <div class="row indent color-row"><div class="label">Цвет<span class="sub" id="color-hint">Из обоев, обновится сам при смене обоев</span></div><div class="colors" role="group" aria-label="Цвет виджета"><button id="color-neutral" class="swatch" style="--color:#141218" aria-label="Нейтральный чёрный" aria-pressed="false"></button><div id="wallpaper-colors" class="colors"></div><label class="color-picker">Свой…<input id="custom-color" type="color" value="#7c8294" aria-label="Свой цвет виджета"></label></div></div>
+    <div class="row indent auto-row"><label id="smart-label">Умная прозрачность<span class="sub">Плотнее над яркими местами обоев, прозрачнее над тёмными</span></label><button id="sw-smart" class="switch" role="switch" aria-checked="true" aria-labelledby="smart-label"></button></div>
+    <div class="row indent"><label for="opacity">Прозрачность</label><input id="opacity" type="range" min="10" max="75" step="1" aria-describedby="opacity-value"><output id="opacity-value" for="opacity">авто</output></div>
+    <div class="row indent"><span class="label" id="scale-label">Размер</span><div class="segments" role="group" aria-labelledby="scale-label"><button id="scale-80" data-scale="80" aria-label="Маленький, 80 процентов">Мал.</button><button id="scale-100" data-scale="100" aria-label="Средний, 100 процентов">Сред.</button><button id="scale-120" data-scale="120" aria-label="Большой, 120 процентов">Бол.</button></div></div>
+    <div class="row indent"><label id="label-label">Подпись режима</label><button id="sw-label" class="switch" role="switch" aria-checked="true" aria-labelledby="label-label"></button></div>
+    <div class="row indent"><label id="locked-label">Закрепить положение</label><button id="sw-locked" class="switch" role="switch" aria-checked="false" aria-labelledby="locked-label"></button></div>
+   </div>
+   <h2 class="section-title">Основное меню</h2>
+   <div class="group">
+    <div class="row menu-tint-row"><span class="ic"><span class="g" data-icon="cpu"></span></span><span class="label" id="tint-label">Оттенок стекла</span><div class="segments" role="group" aria-labelledby="tint-label"><button id="tint-wallpaper">Из обоев · приглушённый</button><button id="tint-neutral">Нейтральный</button></div></div>
+    <div class="row indent menu-tint-row"><span class="label" id="click-label">Открывать по клику</span><div class="segments" role="group" aria-labelledby="click-label"><button id="click-both">Левой и правой</button><button id="click-left">Только левой</button></div></div>
+   </div>
+  </section>
+  <section id="connection-panel" aria-labelledby="connection-heading">
+   <h2 id="connection-heading" class="section-title">Подключение</h2>
+   <div class="group">
+    <div class="row path-row"><span class="ic"><span class="g" data-icon="folder"></span></span><label for="inp-path">Папка RyzenAdj</label><button id="browse-folder" class="btn">Изменить…</button><div class="path-field"><input id="inp-path" type="text" spellcheck="false" placeholder="D:\App\RyzenAdj" aria-label="Путь к папке RyzenAdj"><button id="save-path" class="btn">Сохранить</button></div></div>
+    <div class="row indent"><span>Ryzen Temp Menu.ps1</span><span class="status" id="path-hint" role="status">Не найден</span></div>
+    <div class="path-note">В корне RyzenAdj ожидается Ryzen Control Classic\Ryzen Temp Menu.ps1. Можно выбрать саму папку Ryzen Control Classic.</div>
+   </div>
+  </section>
+  <footer class="settings-footer"><button id="reset-widget-pos" class="link">Вернуть виджет в угол</button><span id="appearance-status" class="sub" role="status">Сохраняется сразу</span><button id="exit-settings" class="link">Выйти</button></footer>
+ </main>
 </section>
-</main></div><div id="toast" role="alert"><span id="toast-text"></span><button onclick="document.getElementById('toast').className=''" aria-label="Закрыть уведомление">×</button></div>
+<div id="toast" role="alert" hidden><span id="toast-text"></span><button id="toast-close" aria-label="Закрыть уведомление"><span class="g" data-icon="close"></span></button></div>
 <script>
 "use strict";
-const MODES=[
-{k:'0',name:'Автономный',limit:'Батарея',desc:'Больше времени вдали от розетки',detail:'Экономия заряда для работы без питания от сети.',color:'#66ddb5',icon:'M7 7h11v10H3V7h4m11 3h3v4h-3M6 12h8'},
-{k:'1',name:'Тихий',limit:'60°C',desc:'Спокойная работа без лишнего шума',detail:'Низкий термолимит для спокойных повседневных задач.',color:'#80caff',icon:'M19 15A8 8 0 0 1 9 5a8 8 0 1 0 10 10Z'},
-{k:'2',name:'Баланс',limit:'75°C',desc:'Комфорт для задач на каждый день',detail:'Середина между производительностью и нагревом.',color:'#b9abff',icon:'M12 3v18M4 7h16M6 7l-4 8h8L6 7Zm12 0-4 8h8l-4-8ZM8 21h8'},
-{k:'3',name:'Мощный',limit:'95°C',desc:'Больше свободы для тяжёлых задач',detail:'Высокий термолимит для требовательных задач.',color:'#ffbd85',icon:'m13 2-9 12h7l-1 8L21 9h-8z'}
-];
-let state={activeKey:null,busy:false,busyKey:null,widgetEnabled:true,widgetOpacity:62,widgetMaterial:'crystal',ryzenAdjPath:'D:\\App\\RyzenAdj',scriptExists:false};
 const $=id=>document.getElementById(id);
-MODES.forEach(m=>{const b=document.createElement('button');b.className='mode';b.dataset.k=m.k;b.style.setProperty('--c',m.color);b.setAttribute('aria-pressed','false');b.innerHTML=`<div class="mode-top"><span class="mode-icon"><svg viewBox="0 0 24 24"><path d="${m.icon}"/></svg></span><span class="selected">✓ АКТИВЕН</span><span class="key">${m.k}</span></div><div class="mode-title"><strong>${m.name}</strong><span class="limit">${m.limit}</span></div><small>${m.desc}</small>`;b.onclick=()=>apply(m.k);$('grid').appendChild(b)});
-function send(o){if(window.chrome?.webview)window.chrome.webview.postMessage(JSON.stringify(o))}
-function drag(e){if(e.button===0&&!e.target.closest('button'))send({cmd:'dragStart'})}
-function navigate(page){for(const p of ['modes','settings']){$(p+'-page').classList.toggle('active',p===page);$('nav-'+p).classList.toggle('active',p===page)}}
-function selectTab(tab){for(const t of ['appearance','connection']){$(t+'-panel').classList.toggle('active',tab===t);$('tab-'+t).classList.toggle('active',tab===t);$('tab-'+t).setAttribute('aria-selected',tab===t?'true':'false')}}
-function apply(k){if(!state.busy)send({cmd:'applyProfile',key:k})}
-function appearance(patch){send({cmd:'setAppearance',...patch})}
-function previewOpacity(value){$('opacity-value').textContent=value+'%';const palettes={crystal:['196,223,255','22,34,56'],frost:['180,201,225','45,60,83'],smoke:['115,132,163','12,19,33']};const p=palettes[state.widgetMaterial]||palettes.crystal;const alpha=value/100;$('mini-widget').style.background=`linear-gradient(120deg,rgba(${p[0]},${alpha*.65}),rgba(${p[1]},${alpha}))`}
-function savePath(){const path=$('inp-path').value.trim();if(!path){toast('Укажи папку RyzenAdj.',true);return}send({cmd:'setRyzenAdjPath',path})}
-function render(){
- const active=MODES.find(m=>m.k===state.activeKey);$('active-name').textContent=state.busy?'Переключаем…':active?.name||'Не определён';$('active-label').textContent=state.busy?'Применение профиля':'Текущий режим';$('active-desc').textContent=state.busy?'Ждём ответ PowerShell. Обычно это занимает несколько секунд.':active?.detail||'Выбери режим ниже. Текущий план питания пока не распознан.';$('hero').classList.toggle('busy',state.busy);
- document.querySelectorAll('.mode').forEach(b=>{const on=b.dataset.k===state.activeKey;b.classList.toggle('on',on);b.classList.toggle('wait',state.busy&&b.dataset.k===state.busyKey);b.disabled=state.busy;b.setAttribute('aria-pressed',on?'true':'false')});$('restore').disabled=state.busy;$('sw-widget').classList.toggle('on',state.widgetEnabled);$('sw-widget').setAttribute('aria-checked',state.widgetEnabled?'true':'false');
- $('script-warn').classList.toggle('show',!state.scriptExists);$('connection-chip').classList.toggle('bad',!state.scriptExists);$('connection-chip').lastElementChild.textContent=state.scriptExists?'Подключено':'Нужна настройка';$('path-hint').textContent=state.scriptExists?'✓ Скрипт найден':'Не найден Ryzen Control Classic\\Ryzen Temp Menu.ps1';$('path-hint').className='path-hint '+(state.scriptExists?'ok':'bad');
- if(document.activeElement!==$('inp-path'))$('inp-path').value=state.ryzenAdjPath;if(document.activeElement!==$('opacity'))$('opacity').value=state.widgetOpacity;previewOpacity($('opacity').value);document.querySelectorAll('[data-glass]').forEach(b=>{const on=b.dataset.glass===state.widgetMaterial;b.classList.toggle('active',on);b.setAttribute('aria-pressed',on?'true':'false')});
+// Filled, rounded glyphs from the approved gen_apple.py (no emoji fallback).
+const GLYPHS={
+ battery:'<svg viewBox="0 0 28 16"><rect x="1" y="1.5" width="22" height="13" rx="3.6" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".55"/><rect x="3.4" y="3.9" width="17.2" height="8.2" rx="1.8" fill="currentColor"/><path d="M25 5.6c1.1.3 1.8 1.3 1.8 2.4s-.7 2.1-1.8 2.4z" fill="currentColor" opacity=".55"/></svg>',
+ moon:'<svg viewBox="0 0 20 20"><path fill="currentColor" d="M8.2 1.6a.7.7 0 0 1 .2.8 7 7 0 0 0 9.2 9.2.7.7 0 0 1 .9.9A8.6 8.6 0 1 1 7.4 1.4a.7.7 0 0 1 .8.2z"/></svg>',
+ half:'<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.6" fill="none" stroke="currentColor" stroke-width="1.7"/><path fill="currentColor" d="M10 2.4a7.6 7.6 0 0 0 0 15.2z"/></svg>',
+ bolt:'<svg viewBox="0 0 20 20"><path fill="currentColor" d="M11.3 1.2c.4-.5 1.1-.1 1 .5l-1.2 6.1h4.4c.6 0 .9.7.5 1.1l-7.3 9.9c-.4.5-1.1.1-1-.5l1.2-6.1H4.5c-.6 0-.9-.7-.5-1.1z"/></svg>',
+ reset:'<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10a6.5 6.5 0 1 0 2-4.7"/><path d="M3.2 2.8v3.4h3.4"/></svg>',
+ widget:'<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.5" y="6" width="15" height="8" rx="4"/></svg>',
+ gear:'<svg viewBox="0 0 20 20"><path fill="currentColor" fill-rule="evenodd" d="M8.6 1.5h2.8l.4 2.2c.6.2 1.1.5 1.6.9l2.1-.8 1.4 2.4-1.7 1.5c.1.6.1 1.2 0 1.8l1.7 1.5-1.4 2.4-2.1-.8c-.5.4-1 .7-1.6.9l-.4 2.2H8.6l-.4-2.2c-.6-.2-1.1-.5-1.6-.9l-2.1.8-1.4-2.4 1.7-1.5a5.4 5.4 0 0 1 0-1.8L3.1 6.2l1.4-2.4 2.1.8c.5-.4 1-.7 1.6-.9zM10 7.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6z"/></svg>',
+ cpu:'<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="4.5" y="4.5" width="11" height="11" rx="2.4"/><rect x="7.6" y="7.6" width="4.8" height="4.8" rx="1" fill="currentColor" stroke="none"/><path d="M8 1.8v2M12 1.8v2M8 16.2v2M12 16.2v2M1.8 8h2M1.8 12h2M16.2 8h2M16.2 12h2"/></svg>',
+ folder:'<svg viewBox="0 0 20 20"><path fill="currentColor" d="M2 5.5A2 2 0 0 1 4 3.5h3.6l1.8 1.8H16a2 2 0 0 1 2 2v7.2a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"/></svg>',
+ close:'<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m5 5 10 10M15 5 5 15"/></svg>',
+ back:'<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 4-6 6 6 6"/></svg>',
+ exit:'<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M10 2.5v7M5.5 4.8a7 7 0 1 0 9 0"/></svg>'
+};
+document.querySelectorAll('[data-icon]').forEach(el=>{el.innerHTML=GLYPHS[el.dataset.icon];el.setAttribute('aria-hidden','true')});
+const MODES=[['0','Автономия','От батареи','battery'],['1','Тихий режим','Без шума','moon'],['2','Баланс','Обычный','half'],['3','Мощность','Для игр','bolt']];
+let state={activeKey:null,busy:false,busyKey:null,widgetEnabled:true,widgetOpacity:40,widgetMaterial:'crystal',ryzenAdjPath:'D:\\App\\RyzenAdj',scriptExists:false,widgetStyle:'wallpaper-glass',smartTransparency:true,widgetLabel:true,widgetLocked:false,widgetScale:100,wallpaperColor:true,customColor:'#7c8294',menuTint:'wallpaper',rightClickMenu:true,wallpaperColors:[],previewOnly:false};
+let currentPage='home',toastTimer,lastColors='';
+MODES.forEach(([key,name,description,icon])=>{
+ const b=document.createElement('button');b.id='mode-'+key;b.className='mode';b.dataset.k=key;b.title=name+' · '+key;b.setAttribute('aria-pressed','false');
+ b.innerHTML=`<span class="circle"><span class="g ${icon==='battery'?'battery':''}" aria-hidden="true">${GLYPHS[icon]}</span></span><span><strong>${name}</strong><small>${description}</small></span>`;
+ b.onclick=()=>apply(key);$('grid').appendChild(b);
+});
+function send(message){if(window.chrome?.webview)window.chrome.webview.postMessage(JSON.stringify(message))}
+function navigate(page,notify=false){
+ page=page==='settings'?'settings':'home';const changed=page!==currentPage;currentPage=page;
+ $('home-page').hidden=page!=='home';$('settings-page').hidden=page!=='settings';
+ document.body.dataset.page=page;
+ if(notify&&changed)send({cmd:page==='settings'?'openSettings':'openMain'});
 }
-let toastTimer;function toast(text,bad){$('toast-text').textContent=text;$('toast').className=bad?'show bad':'show';clearTimeout(toastTimer);if(!bad)toastTimer=setTimeout(()=>$('toast').className='',5000)}
-window.__host=m=>{if(m.type==='state'){Object.assign(state,m);render()}else if(m.type==='folderPicked'){$('inp-path').value=m.path;state.ryzenAdjPath=m.path;state.scriptExists=m.scriptExists;render()}else if(m.type==='toast')toast(m.detail,m.bad)};
-window.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('settings-page').classList.contains('active'))navigate('modes');else send({cmd:'closeToTray'});return}if($('settings-page').classList.contains('active')||/INPUT|BUTTON|SELECT/.test(document.activeElement?.tagName)||e.ctrlKey||e.altKey||e.metaKey)return;if(['0','1','2','3'].includes(e.key))apply(e.key);else if(['r','R','к','К'].includes(e.key))apply('R')});
-render();send({cmd:'ready'});
-</script></body></html>
+// Compatibility API: sections remain grouped, never replaced with a dashboard/tab strip.
+function selectTab(tab){if(currentPage!=='settings')navigate('settings');if(tab==='connection')$('connection-panel').scrollIntoView({block:'start'});else $('settings-scroll').scrollTop=0}
+function apply(key){if(!state.busy&&!state.previewOnly)send({cmd:'applyProfile',key})}
+function appearance(patch){Object.assign(state,patch);render();send({cmd:'setAppearance',...patch})}
+function toggleWidget(){send({cmd:'setWidgetEnabled',enabled:!state.widgetEnabled})}
+function setSwitch(id,value){$(id).setAttribute('aria-checked',String(!!value))}
+function pressed(id,value){$(id).setAttribute('aria-pressed',String(!!value))}
+function validColor(value){return typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value)}
+function rgb(hex){return [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16))}
+function applyMenuTint(){
+ const colors=(Array.isArray(state.wallpaperColors)?state.wallpaperColors:[]).filter(validColor);
+ let base=[22,21,28];
+ if(state.menuTint==='wallpaper'&&colors.length){
+  const color=rgb(colors[Math.min(1,colors.length-1)]);
+  const grey=color[0]*.299+color[1]*.587+color[2]*.114;
+  // Only 10% of a heavily desaturated wallpaper colour: never a pink fill.
+  base=base.map((v,i)=>Math.round(v*.9+(grey+(color[i]-grey)*.16)*.1));
+ }
+ document.documentElement.style.setProperty('--glass-rgb',base.join(','));
+}
+function renderColors(){
+ const colors=(Array.isArray(state.wallpaperColors)?state.wallpaperColors:[]).filter(validColor).slice(0,4);
+ const signature=JSON.stringify(colors);
+ if(signature!==lastColors){lastColors=signature;$('wallpaper-colors').replaceChildren();colors.forEach((color,i)=>{
+  const b=document.createElement('button');b.id='wallpaper-color-'+i;b.className='swatch';b.style.setProperty('--color',color);b.setAttribute('aria-label','Цвет из обоев '+(i+1));b.dataset.color=color;
+  b.onclick=()=>appearance({wallpaperColor:true,customColor:color});$('wallpaper-colors').appendChild(b);
+ })}
+ const wanted=rgb(validColor(state.customColor)?state.customColor:'#141218');
+ let nearest=-1,best=Infinity;
+ colors.forEach((color,i)=>{const distance=rgb(color).reduce((sum,v,c)=>sum+(v-wanted[c])**2,0);if(distance<best){nearest=i;best=distance}});
+ document.querySelectorAll('[data-color]').forEach((b,i)=>b.setAttribute('aria-pressed',String(state.wallpaperColor&&i===nearest)));
+ pressed('color-neutral',!state.wallpaperColor&&state.customColor.toLowerCase()==='#141218');
+ $('color-hint').textContent=state.wallpaperColor?'Из обоев, обновится сам при смене обоев':'Свой цвет, не зависит от обоев';
+ if(document.activeElement!==$('custom-color'))$('custom-color').value=validColor(state.customColor)?state.customColor:'#7c8294';
+}
+function render(){
+ applyMenuTint();
+ const mode=MODES.find(m=>m[0]===String(state.activeKey));
+ $('active-name').textContent=state.busy?'Переключаем…':mode?.[1]||'Не определён';
+ document.querySelectorAll('.mode').forEach(b=>{const on=b.dataset.k===String(state.activeKey);b.classList.toggle('on',on);b.classList.toggle('wait',state.busy&&b.dataset.k===String(state.busyKey));b.setAttribute('aria-pressed',String(on));b.disabled=state.busy||state.previewOnly});
+ $('grid').setAttribute('aria-busy',String(!!state.busy));$('restore').disabled=state.busy||state.previewOnly;
+ setSwitch('sw-widget',state.widgetEnabled);setSwitch('sw-widget-settings',state.widgetEnabled);setSwitch('sw-smart',state.smartTransparency);setSwitch('sw-label',state.widgetLabel);setSwitch('sw-locked',state.widgetLocked);
+ $('widget-style').value=state.widgetStyle;
+ const smartApplicable=['wallpaper-glass','frost'].includes(state.widgetStyle);
+ const densityApplicable=!['clear-glass','buttons'].includes(state.widgetStyle);
+ $('sw-smart').disabled=!smartApplicable;
+ $('opacity').disabled=(smartApplicable&&state.smartTransparency)||!densityApplicable;
+ // Legacy widgetOpacity is opacity, while the Russian control shows transparency.
+ if(document.activeElement!==$('opacity'))$('opacity').value=100-Number(state.widgetOpacity);
+ $('opacity-value').textContent=!densityApplicable?'—':smartApplicable&&state.smartTransparency?'авто':$('opacity').value+'%';
+ [80,100,120].forEach(n=>pressed('scale-'+n,Number(state.widgetScale)===n));
+ pressed('tint-wallpaper',state.menuTint==='wallpaper');pressed('tint-neutral',state.menuTint==='neutral');
+ pressed('click-both',state.rightClickMenu);pressed('click-left',!state.rightClickMenu);
+ if(document.activeElement!==$('inp-path'))$('inp-path').value=state.ryzenAdjPath||'';
+ $('path-hint').textContent=state.scriptExists?'Найден ✓':'Не найден';
+ $('script-warn').hidden=state.scriptExists||state.previewOnly;$('preview-note').hidden=!state.previewOnly;
+ renderColors();
+}
+function savePath(){const path=$('inp-path').value.trim();if(!path){toast('Укажи папку RyzenAdj.',true);return}send({cmd:'setRyzenAdjPath',path})}
+function toast(text,bad=false){$('toast-text').textContent=String(text||'');$('toast').className=bad?'bad':'';$('toast').hidden=false;clearTimeout(toastTimer);if(!bad)toastTimer=setTimeout(()=>$('toast').hidden=true,5000)}
+$('sw-widget').onclick=toggleWidget;$('sw-widget-settings').onclick=toggleWidget;
+$('restore').onclick=()=>apply('R');$('nav-settings').onclick=()=>send({cmd:'openSettings'});$('nav-home').onclick=()=>send({cmd:'openMain'});
+$('connect-main').onclick=()=>send({cmd:'openSettings',tab:'connection'});
+$('close-settings').onclick=()=>send({cmd:'closeToTray'});
+['exit-main','exit-settings'].forEach(id=>$(id).onclick=()=>send({cmd:'exitApp'}));
+$('widget-style').onchange=e=>appearance({widgetStyle:e.target.value});
+$('sw-smart').onclick=()=>appearance({smartTransparency:!state.smartTransparency});
+$('sw-label').onclick=()=>appearance({widgetLabel:!state.widgetLabel});
+$('sw-locked').onclick=()=>appearance({widgetLocked:!state.widgetLocked});
+$('opacity').oninput=e=>$('opacity-value').textContent=e.target.value+'%';
+$('opacity').onchange=e=>appearance({widgetOpacity:100-Number(e.target.value)});
+[80,100,120].forEach(n=>$('scale-'+n).onclick=()=>appearance({widgetScale:n}));
+$('tint-wallpaper').onclick=()=>appearance({menuTint:'wallpaper'});$('tint-neutral').onclick=()=>appearance({menuTint:'neutral'});
+$('click-both').onclick=()=>appearance({rightClickMenu:true});$('click-left').onclick=()=>appearance({rightClickMenu:false});
+$('color-neutral').onclick=()=>appearance({wallpaperColor:false,customColor:'#141218'});
+$('custom-color').onchange=e=>appearance({wallpaperColor:false,customColor:e.target.value});
+$('browse-folder').onclick=()=>send({cmd:'browseFolder'});$('save-path').onclick=savePath;
+$('inp-path').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();savePath()}};
+$('reset-widget-pos').onclick=()=>send({cmd:'resetWidgetPos'});$('toast-close').onclick=()=>{$('toast').hidden=true;clearTimeout(toastTimer)};
+function drag(e){if(e.button===0&&!e.target.closest('button,input,select,label'))send({cmd:'dragStart'})}
+$('bar').onmousedown=drag;$('main-bar').onmousedown=drag;
+window.__host=m=>{
+ if(!m||typeof m!=='object')return;
+ if(m.type==='state'){Object.assign(state,m);render();if(m.page||m.view)navigate(m.page||m.view,false)}
+ else if(m.type==='folderPicked'){state.ryzenAdjPath=m.path||'';if(typeof m.scriptExists==='boolean')state.scriptExists=m.scriptExists;$('inp-path').value=state.ryzenAdjPath;render()}
+ else if(m.type==='toast')toast(m.detail,m.bad);
+};
+window.addEventListener('keydown',e=>{
+ if(e.key==='Escape'){e.preventDefault();if(!$('toast').hidden){$('toast').hidden=true;return}send({cmd:'closeToTray'});return}
+ if(currentPage!=='home'||/INPUT|BUTTON|SELECT|TEXTAREA/.test(document.activeElement?.tagName)||e.ctrlKey||e.altKey||e.metaKey||e.repeat)return;
+ if(['0','1','2','3'].includes(e.key))apply(e.key);else if(['r','R','к','К'].includes(e.key))apply('R');
+});
+const initialPage=new URLSearchParams(location.search).get('view');
+navigate(initialPage==='settings'?'settings':'home',false);render();send({cmd:'ready'});
+</script>
+</body>
+</html>

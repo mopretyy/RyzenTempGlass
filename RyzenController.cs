@@ -29,10 +29,10 @@ public sealed class RyzenController
 {
     public static readonly IReadOnlyList<ProfileDefinition> Profiles =
     [
-        new("0", "Автономный", "Батарея", Color.FromArgb(102, 221, 181)),
-        new("1", "Тихий",      "60°",     Color.FromArgb(128, 202, 255)),
-        new("2", "Баланс",     "75°",     Color.FromArgb(185, 171, 255)),
-        new("3", "Мощный",     "95°",     Color.FromArgb(255, 189, 133))
+        new("0", "Автономия", "От батареи", Color.FromArgb(102, 221, 181)),
+        new("1", "Тихий режим", "Без шума", Color.FromArgb(128, 202, 255)),
+        new("2", "Баланс", "Обычный", Color.FromArgb(185, 171, 255)),
+        new("3", "Мощность", "Для игр", Color.FromArgb(255, 189, 133))
     ];
 
     static readonly string PowerShellExe = Path.Combine(

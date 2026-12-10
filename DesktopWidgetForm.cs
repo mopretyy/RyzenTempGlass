@@ -16,7 +16,8 @@ sealed class DesktopWidgetForm : Form
     int _hover = -1, _pressed = -1;
     bool _dragging;
     float _angle;
-    const int WidgetWidth = 432, WidgetHeight = 112;
+    const int WidgetWidth = 324, WidgetHeight = 60;
+    float ScaleFactor => _controller.Settings.WidgetScale switch { 80 => .8f, 120 => 1.2f, _ => 1f };
 
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public bool AllowRealClose { get; set; }
@@ -31,7 +32,7 @@ sealed class DesktopWidgetForm : Form
         Text = "Ryzen Temp — Виджет рабочего стола";
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
-        ClientSize = new Size(WidgetWidth, WidgetHeight);
+        ApplySize();
         AutoScaleMode = AutoScaleMode.None;
         ShowInTaskbar = false;
         _screenPosition = controller.Settings.GetSafeWidgetLocation(Size);
@@ -98,9 +99,17 @@ sealed class DesktopWidgetForm : Form
 
     public void SyncPositionFromSettings() => SetDesktopPosition(_controller.Settings.GetSafeWidgetLocation(Size));
 
+    void ApplySize()
+    {
+        ClientSize = new Size((int)Math.Round((_controller.Settings.WidgetLabel ? WidgetWidth : 216) * ScaleFactor),
+            (int)Math.Round(WidgetHeight * ScaleFactor));
+    }
+
     void SyncSettings()
     {
         if (IsDisposed) return;
+        ApplySize();
+        SyncPositionFromSettings();
         if (_controller.Settings.WidgetEnabled)
         {
             if (!Visible) Show();
@@ -109,10 +118,15 @@ sealed class DesktopWidgetForm : Form
         RefreshGlass();
     }
 
-    Rectangle ButtonRect(int i) => new(15 + i * 102, 52, 96, 43);
+    internal RectangleF ButtonRect(int i) => new((8 + i * 52) * ScaleFactor, 8 * ScaleFactor, 44 * ScaleFactor, 44 * ScaleFactor);
     int HitButton(Point point)
     {
-        for (int i = 0; i < 4; i++) if (ButtonRect(i).Contains(point)) return i;
+        for (int i = 0; i < 4; i++)
+        {
+            var r = ButtonRect(i);
+            float dx = point.X - r.X - r.Width / 2, dy = point.Y - r.Y - r.Height / 2;
+            if (dx * dx + dy * dy <= r.Width * r.Width / 4) return i;
+        }
         return -1;
     }
 
@@ -128,7 +142,7 @@ sealed class DesktopWidgetForm : Form
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        if (e.Button == MouseButtons.Left)
+        if (e.Button == MouseButtons.Left && Capture && !_controller.Settings.WidgetLocked)
         {
             var delta = new Size(MousePosition.X - _mouseDown.X, MousePosition.Y - _mouseDown.Y);
             if (Math.Abs(delta.Width) > 5 || Math.Abs(delta.Height) > 5) _dragging = true;
@@ -151,8 +165,9 @@ sealed class DesktopWidgetForm : Form
         }
         else if (_pressed >= 0 && _pressed == HitButton(e.Location) && !_controller.IsBusy)
             _ = _controller.ApplyProfileAsync(RyzenController.Profiles[_pressed].Key);
-        else if (e.Location.X > Width - 36 && e.Location.Y < 43) _openMainWindow();
+        else if (e.Clicks == 2 && _controller.Settings.WidgetLabel && e.Location.X > 216 * ScaleFactor) _openMainWindow();
         _pressed = -1; _dragging = false;
+        RefreshGlass();
     }
 
     protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _hover = -1; RefreshGlass(); }
@@ -166,58 +181,129 @@ sealed class DesktopWidgetForm : Form
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
             var s = _controller.Settings;
-            int alpha = (int)(255 * s.WidgetOpacity / 100.0);
-            Color tint = s.WidgetMaterial switch
+            string style = s.WidgetStyle;
+            if (style is not ("wallpaper-glass" or "clear-glass" or "frost" or "black" or "black-tint" or "buttons"))
+                style = "wallpaper-glass";
+            Color tint;
+            try { tint = ColorTranslator.FromHtml(s.CustomColor); }
+            catch (Exception e) when (e is ArgumentException or FormatException) { tint = Color.FromArgb(152, 46, 216); }
+            using (var backing = WallpaperGlass.RenderRegion(new Rectangle(_screenPosition, Size),
+                30 * ScaleFactor, style, s.SmartTransparency, tint, s.WallpaperColor, s.WidgetOpacity))
+                g.DrawImageUnscaled(backing, 0, 0);
+            g.ScaleTransform(ScaleFactor, ScaleFactor);
+            float logicalWidth = Width / ScaleFactor;
+            bool black = style is "black" or "black-tint";
+            if (style != "buttons")
             {
-                "frost" => Color.FromArgb(70, 89, 117),
-                "smoke" => Color.FromArgb(17, 25, 41),
-                _ => Color.FromArgb(36, 55, 79)
-            };
-            using var path = Rounded(new RectangleF(2, 2, Width - 5, Height - 5), 23);
-            using var fill = new LinearGradientBrush(new Rectangle(0, 0, Width, Height),
-                Color.FromArgb(Math.Min(240, alpha + 32), tint), Color.FromArgb(alpha, 14, 24, 43), 65);
-            g.FillPath(fill, path);
-            // The specular rim is independent of background opacity.
-            using var rim = new LinearGradientBrush(new Rectangle(0, 0, Width, Height),
-                Color.FromArgb(185, 220, 238, 255), Color.FromArgb(45, 145, 173, 210), 90);
-            using var rimPen = new Pen(rim, 1.2f);
-            g.DrawPath(rimPen, path);
-            using var highlight = new Pen(Color.FromArgb(s.WidgetMaterial == "crystal" ? 80 : 35, 255, 255, 255));
-            g.DrawLine(highlight, 25, 5, Width - 30, 5);
-            using var titleFont = new Font("Segoe UI", 9, FontStyle.Bold);
-            using var smallFont = new Font("Segoe UI", 8);
-            using var white = new SolidBrush(Color.FromArgb(244, 248, 255));
-            using var muted = new SolidBrush(Color.FromArgb(203, 218, 237));
-            g.DrawString("⠿", titleFont, muted, 13, 16);
-            g.DrawString("Ryzen Temp", titleFont, white, 32, 16);
-            var active = RyzenController.FindProfile(_controller.ActiveProfile);
-            string status = _controller.IsBusy ? "Переключаем…" : active == null ? "Режим не определён" : $"{active.Name} · {active.Note}";
-            g.DrawString(status, smallFont, muted, 174, 18);
-            g.DrawString("⋯", titleFont, white, Width - 31, 13);
+                using var path = Rounded(new RectangleF(.7f, .7f, logicalWidth - 1.4f, 58.6f), 29.3f);
+                DrawRim(g, path, new RectangleF(0, 0, logicalWidth, 60), black ? .35f : 1);
+                if (!black)
+                {
+                    using var sheen = new LinearGradientBrush(new RectangleF(0, 0, logicalWidth, 60),
+                        Color.FromArgb(36, Color.White), Color.Transparent, 90);
+                    g.FillPath(sheen, path);
+                }
+            }
             for (int i = 0; i < 4; i++)
             {
-                var p = RyzenController.Profiles[i]; var r = ButtonRect(i);
+                var p = RyzenController.Profiles[i];
+                var r = new RectangleF(8 + i * 52, 8, 44, 44);
                 bool selected = _controller.ActiveProfile == p.Key;
-                using var card = Rounded(r, 10);
-                using var cardFill = new SolidBrush(selected ? Color.FromArgb(65, p.Accent) :
-                    Color.FromArgb(_hover == i ? 90 : 45, 9, 18, 34));
-                using var cardPen = new Pen(selected ? Color.FromArgb(205, p.Accent) : Color.FromArgb(48, 220, 235, 255));
-                g.FillPath(cardFill, card); g.DrawPath(cardPen, card);
-                using var accent = new SolidBrush(p.Accent);
-                g.FillEllipse(accent, r.X + 9, r.Y + 10, 4, 4);
-                g.DrawString(p.Note, smallFont, selected ? accent : muted, r.X + 20, r.Y + 4);
-                using var buttonFont = new Font("Segoe UI", 8.1f, selected ? FontStyle.Bold : FontStyle.Regular);
-                g.DrawString(p.Name, buttonFont, white, new RectangleF(r.X + 3, r.Y + 23, r.Width - 6, 18),
-                    new StringFormat { Alignment = StringAlignment.Center });
+                using var circle = new GraphicsPath();
+                circle.AddEllipse(r);
+                using var cardFill = new LinearGradientBrush(r,
+                    selected ? Color.FromArgb(250, 255, 255, 255) : Color.FromArgb(_hover == i ? 65 : black ? 36 : 18, Color.White),
+                    selected ? Color.FromArgb(232, 236, 234, 244) : Color.FromArgb(_hover == i ? 35 : 10, Color.White), 90);
+                g.FillPath(cardFill, circle);
+                DrawRim(g, circle, r, selected ? .7f : black ? .2f : .55f);
+                if (!selected)
+                {
+                    var shadow = g.Save();
+                    g.TranslateTransform(0, 1);
+                    DrawGlyph(g, i, r, Color.FromArgb(110, Color.Black));
+                    g.Restore(shadow);
+                }
+                DrawGlyph(g, i, r, selected ? Color.FromArgb(23, 22, 28) : Color.FromArgb(250, Color.White));
                 if (_controller.IsBusy && _controller.BusyKey == p.Key)
                 {
-                    using var pen = new Pen(p.Accent, 2);
-                    g.DrawArc(pen, r.Right - 18, r.Y + 6, 9, 9, _angle, 240);
+                    using var pen = new Pen(selected ? Color.FromArgb(90, 23, 22, 28) : Color.FromArgb(190, Color.White), 1.5f);
+                    g.DrawArc(pen, r.X + 3, r.Y + 3, 38, 38, _angle, 240);
                 }
+            }
+            if (s.WidgetLabel)
+            {
+                var active = RyzenController.FindProfile(_controller.ActiveProfile);
+                string status = _controller.IsBusy ? "Переключаем…" : active?.Name ?? "Режим";
+                using var title = new Font("Segoe UI", status.Length > 10 ? 13 : 15, FontStyle.Bold, GraphicsUnit.Pixel);
+                using var small = new Font("Segoe UI", 11.5f, FontStyle.Regular, GraphicsUnit.Pixel);
+                using var text = new SolidBrush(Color.FromArgb(240, Color.White));
+                using var muted = new SolidBrush(Color.FromArgb(164, Color.White));
+                using var shadow = new SolidBrush(Color.FromArgb(140, Color.Black));
+                using var format = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
+                var label = new RectangleF(222, 12, logicalWidth - 230, 23);
+                g.DrawString(status, title, shadow, new RectangleF(label.X, label.Y + 1, label.Width, label.Height), format);
+                g.DrawString(status, title, text, label, format);
+                g.DrawString("Ryzen Temp", small, muted, new RectangleF(222, 33, logicalWidth - 230, 18), format);
             }
         }
         if (RenderDiagnosticPath != null) bitmap.Save(RenderDiagnosticPath, ImageFormat.Png);
         Present(bitmap);
+    }
+
+    static void DrawRim(Graphics g, GraphicsPath path, RectangleF bounds, float opacity)
+    {
+        using var rim = new LinearGradientBrush(bounds, Color.White, Color.White, 140);
+        rim.InterpolationColors = new ColorBlend
+        {
+            Positions = [0, .28f, .52f, .78f, 1],
+            Colors = new[] { .85f, .18f, .03f, .12f, .55f }.Select(a => Color.FromArgb((int)(255 * a * opacity), Color.White)).ToArray()
+        };
+        using var pen = new Pen(rim, 1.2f);
+        g.DrawPath(pen, path);
+    }
+
+    // Geometry follows the approved 20×20 SVG glyphs, not font/emoji substitutes.
+    static void DrawGlyph(Graphics g, int index, RectangleF button, Color color)
+    {
+        var state = g.Save();
+        float width = index == 0 ? 23 : 19, height = index == 0 ? 14 : 19;
+        g.TranslateTransform(button.X + (44 - width) / 2, button.Y + (44 - height) / 2);
+        g.ScaleTransform(width / (index == 0 ? 28 : 20), height / (index == 0 ? 16 : 20));
+        using var pen = new Pen(color, 1.7f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        using var fill = new SolidBrush(color);
+        if (index == 0)
+        {
+            using var battery = Rounded(new RectangleF(1, 1.5f, 22, 13), 3.6f);
+            using var outline = new Pen(Color.FromArgb((int)(color.A * .55), color), 1.6f);
+            using var terminal = new SolidBrush(Color.FromArgb((int)(color.A * .55), color));
+            g.DrawPath(outline, battery);
+            using var charge = Rounded(new RectangleF(3.4f, 3.9f, 17.2f, 8.2f), 1.8f);
+            g.FillPath(fill, charge);
+            using var end = new GraphicsPath();
+            end.AddBezier(25, 5.6f, 27.4f, 6.2f, 27.4f, 9.8f, 25, 10.4f);
+            end.CloseFigure();
+            g.FillPath(terminal, end);
+        }
+        else if (index == 1)
+        {
+            using var moon = new GraphicsPath();
+            moon.AddBezier(16.8f, 12.5f, 12, 14.5f, 6, 8.5f, 8, 3.2f);
+            moon.AddBezier(8, 3.2f, 1, 5, 1.5f, 15.2f, 8, 17);
+            moon.AddBezier(8, 17, 12, 18.2f, 15.5f, 16, 16.8f, 12.5f);
+            g.FillPath(fill, moon);
+        }
+        else if (index == 2)
+        {
+            g.DrawEllipse(pen, 2.4f, 2.4f, 15.2f, 15.2f);
+            g.FillPie(fill, 2.4f, 2.4f, 15.2f, 15.2f, 90, 180);
+        }
+        else
+        {
+            PointF[] bolt = [new(11.8f, 1.4f), new(10.6f, 7.8f), new(15.5f, 7.8f),
+                new(7.7f, 18.6f), new(8.9f, 12.2f), new(4, 12.2f)];
+            g.FillPolygon(fill, bolt);
+        }
+        g.Restore(state);
     }
 
     static GraphicsPath Rounded(RectangleF r, float radius)

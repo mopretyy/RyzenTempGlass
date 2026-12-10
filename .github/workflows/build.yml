@@ -33,7 +33,7 @@ jobs:
         run: dotnet test tests/RyzenTempGlass.Tests/RyzenTempGlass.Tests.csproj -c Release -r win-x64 --logger "trx;LogFileName=tests.trx" --results-directory review/test-results
       - name: Publish single-file
         run: dotnet publish RyzenTempGlass.csproj -c Release -r win-x64 --no-restore -p:PublishSingleFile=true --self-contained false -o dist
-      - name: Capture all v3 surfaces and desktop-layer smoke
+      - name: Capture all v4 surfaces and desktop-layer smoke
         shell: pwsh
         run: |
           $p = Start-Process -FilePath "$PWD/dist/Ryzen Temp.exe" -ArgumentList "--capture `"$PWD/review`"" -PassThru
@@ -47,11 +47,23 @@ jobs:
           Get-FileHash "dist/Ryzen Temp.exe" -Algorithm SHA256 | Format-List | Out-File review/SHA256.txt
           # Fixture code is not hardware proof; retain screenshots/logs, not transient fixture inputs.
           Remove-Item review/fixture,review/fixture-settings.json -Recurse -Force -ErrorAction SilentlyContinue
+      - name: Verify safe non-elevating Preview and capture three surfaces
+        shell: pwsh
+        run: |
+          Copy-Item "dist/Ryzen Temp.exe" "dist/Ryzen Temp Preview.exe"
+          $p = Start-Process -FilePath "$PWD/dist/Ryzen Temp Preview.exe" -ArgumentList "--preview-check `"$PWD/review/preview`"" -PassThru
+          if (!$p.WaitForExit(90000)) { Stop-Process -Id $p.Id -Force; throw "Preview timed out" }
+          if (!(Test-Path review/preview/preview-success.txt)) {
+            Get-Content review/preview/preview-failure.txt -ErrorAction SilentlyContinue
+            throw "Safe Preview failed"
+          }
+          Get-Content review/preview/preview-success.txt
+          Get-FileHash "dist/Ryzen Temp Preview.exe" -Algorithm SHA256 | Format-List | Out-File review/Preview-SHA256.txt
       - name: Upload executable
         uses: actions/upload-artifact@v4
         with:
           name: RyzenTempGlass-win-x64
-          path: dist/Ryzen Temp.exe
+          path: dist/*.exe
           if-no-files-found: error
       - name: Upload Windows screenshots and checks
         if: always()

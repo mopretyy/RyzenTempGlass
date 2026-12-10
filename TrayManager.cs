@@ -82,7 +82,8 @@ sealed class TrayManager : IDisposable
         _notifyIcon = new NotifyIcon
         {
             Icon = _appIcon,
-            ContextMenuStrip = _menu,
+            // Both buttons open the approved glass flyout, not a second native menu.
+            ContextMenuStrip = null,
             Visible = true,
             Text = "Ryzen Temp"
         };
@@ -95,26 +96,14 @@ sealed class TrayManager : IDisposable
         Refresh();
     }
 
-    internal void ShowForCapture(Point point) => _menu.Show(point);
+    internal void ShowForCapture(Point point) => _openWindow();
     internal void CloseForCapture() => _menu.Close();
 
     void OnTrayMouseUp(object? sender, MouseEventArgs e)
     {
-        if (e.Button != MouseButtons.Left) return;
-
-        // Открываем то же компактное меню по левому клику, что и по правому.
-        var showMethod = typeof(NotifyIcon).GetMethod(
-            "ShowContextMenu",
-            BindingFlags.Instance | BindingFlags.NonPublic);
-        if (showMethod != null)
-        {
-            showMethod.Invoke(_notifyIcon, null);
-        }
-        else
-        {
-            SetForegroundWindow(_menu.Handle);
-            _menu.Show(Cursor.Position);
-        }
+        if (e.Button == MouseButtons.Left ||
+            (e.Button == MouseButtons.Right && _controller.Settings.RightClickMenu))
+            _openWindow();
     }
 
     void OnProfileApplied(ApplyResult result)

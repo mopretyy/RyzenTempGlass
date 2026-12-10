@@ -19,6 +19,7 @@ static class Program
     static void Main(string[] args)
     {
         bool preview = args.Contains("--preview", StringComparer.OrdinalIgnoreCase) ||
+            args.Contains("--preview-check", StringComparer.OrdinalIgnoreCase) ||
             Path.GetFileNameWithoutExtension(Environment.ProcessPath ?? "").Contains("Preview", StringComparison.OrdinalIgnoreCase);
         string? captureOutput = args.Length == 2 && args[0] == "--capture" ? Path.GetFullPath(args[1]) : null;
         if (!preview && captureOutput == null && !IsAdministrator())
@@ -52,7 +53,8 @@ static class Program
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
 
         using var activateEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ActivateEventName + suffix);
-        using var ctx = new TrayApplicationContext(activateEvent, captureOutput, preview);
+        string? previewOutput = args.Length == 2 && args[0] == "--preview-check" ? Path.GetFullPath(args[1]) : null;
+        using var ctx = new TrayApplicationContext(activateEvent, captureOutput, preview, previewOutput);
         Application.Run(ctx);
     }
 
@@ -68,13 +70,14 @@ sealed class TrayApplicationContext : ApplicationContext
 {
     readonly RyzenController _controller;
     readonly GlassWindow _mainWindow;
+    readonly GlassWindow _settingsWindow;
     readonly DesktopWidgetForm _widgetForm;
     readonly TrayManager _trayManager;
     readonly RegisteredWaitHandle _activateWait;
     readonly SynchronizationContext _uiContext;
     bool _exiting;
 
-    public TrayApplicationContext(EventWaitHandle activateEvent, string? captureOutput = null, bool preview = false)
+    public TrayApplicationContext(EventWaitHandle activateEvent, string? captureOutput = null, bool preview = false, string? previewOutput = null)
     {
         var winFormsContext = new WindowsFormsSynchronizationContext();
         SynchronizationContext.SetSynchronizationContext(winFormsContext);
@@ -87,8 +90,10 @@ sealed class TrayApplicationContext : ApplicationContext
         _controller = new RyzenController(settings, previewOnly: preview);
         if (captureOutput == null && !preview) _controller.RestoreActiveProfile();
 
-        _mainWindow = new GlassWindow(_controller, ResetWidgetPosition, ExitApplication);
-        _widgetForm = new DesktopWidgetForm(_controller, () => { ShowMainWindow(); _mainWindow.OpenAppearance(); }, ExitApplication);
+        _settingsWindow = new GlassWindow(_controller, ResetWidgetPosition, ExitApplication, settingsSurface: true, openMain: ShowMainWindow);
+        _mainWindow = new GlassWindow(_controller, ResetWidgetPosition, ExitApplication, openSettings: ShowSettings);
+        _mainWindow.CaptureMode = _settingsWindow.CaptureMode = captureOutput != null || previewOutput != null;
+        _widgetForm = new DesktopWidgetForm(_controller, ShowSettings, ExitApplication);
         _trayManager = new TrayManager(_controller, ShowMainWindow, ExitApplication);
 
         _ = _mainWindow.Handle;
@@ -100,11 +105,18 @@ sealed class TrayApplicationContext : ApplicationContext
             Timeout.Infinite,
             false);
 
-        _mainWindow.Show();
+        _mainWindow.ShowAndActivate();
         if (settings.WidgetEnabled)
             _widgetForm.Show();
         if (captureOutput != null)
-            WindowsCapture.Run(captureOutput, _mainWindow, _widgetForm, _trayManager, _controller, ExitApplication);
+            WindowsCapture.Run(captureOutput, _mainWindow, _settingsWindow, _widgetForm, _trayManager, _controller, ExitApplication);
+        else if (previewOutput != null)
+            WindowsCapture.RunPreview(previewOutput, _mainWindow, _settingsWindow, _widgetForm, _controller, ExitApplication);
+    }
+
+    void ShowSettings()
+    {
+        if (!_exiting) _settingsWindow.ShowAndActivate();
     }
 
     void ShowMainWindow()
@@ -139,6 +151,9 @@ sealed class TrayApplicationContext : ApplicationContext
         _mainWindow.AllowRealClose = true;
         _mainWindow.Close();
         _mainWindow.Dispose();
+        _settingsWindow.AllowRealClose = true;
+        _settingsWindow.Close();
+        _settingsWindow.Dispose();
 
         ExitThread();
     }

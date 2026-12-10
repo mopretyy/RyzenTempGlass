@@ -21,26 +21,33 @@ sealed class GlassWindow : Form
     readonly Action _resetWidgetPos;
     readonly Action _exitApp;
     readonly WebView2 _wv;
+    readonly bool _settingsSurface;
+    readonly Action? _openSettings;
+    readonly Action? _openMain;
+    readonly System.Windows.Forms.Timer _wallpaperTimer = new() { Interval = 5000 };
     bool _ready;
 
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public bool AllowRealClose { get; set; }
 
-    public GlassWindow(RyzenController controller, Action resetWidgetPos, Action exitApp)
+    public GlassWindow(RyzenController controller, Action resetWidgetPos, Action exitApp,
+        bool settingsSurface = false, Action? openSettings = null, Action? openMain = null)
     {
         _controller = controller;
         _resetWidgetPos = resetWidgetPos;
         _exitApp = exitApp;
+        _settingsSurface = settingsSurface;
+        _openSettings = openSettings;
+        _openMain = openMain;
 
-        Text = "Ryzen Temp";
+        Text = settingsSurface ? "Настройки — Ryzen Temp" : "Ryzen Temp";
         FormBorderStyle = FormBorderStyle.None;
-        ClientSize = new Size(780, 650);
-        MinimumSize = MaximumSize = Size;
+        ClientSize = settingsSurface ? new Size(580, 740) : new Size(360, 354);
         FormBorderStyle = FormBorderStyle.None;
-        StartPosition = FormStartPosition.CenterScreen;
-        BackColor = Color.FromArgb(16, 23, 35);
+        StartPosition = FormStartPosition.Manual;
+        BackColor = Color.Black;
         MaximizeBox = false;
-        ShowInTaskbar = true;
+        ShowInTaskbar = settingsSurface;
 
         Icon = IconHelper.LoadAppIcon(_controller.Settings.ResolvePaths().ClassicRoot);
 
@@ -50,6 +57,9 @@ sealed class GlassWindow : Form
         _controller.StateChanged += PushStateToUi;
         _controller.SettingsChanged += PushStateToUi;
         _controller.ProfileApplied += OnProfileApplied;
+        _wallpaperTimer.Tick += (_, _) => { WallpaperGlass.Refresh(); PushStateToUi(); };
+        _wallpaperTimer.Start();
+        Deactivate += (_, _) => { if (!_settingsSurface && !CaptureMode) Hide(); };
 
         Load += async (_, _) =>
         {
@@ -57,6 +67,7 @@ sealed class GlassWindow : Form
             try
             {
                 await InitWebViewAsync();
+                await ExecuteUiAsync(_settingsSurface ? "navigate('settings')" : "navigate('home')");
                 PushStateToUi();
             }
             catch (Exception ex)
@@ -73,6 +84,17 @@ sealed class GlassWindow : Form
 
     public void ShowAndActivate()
     {
+        var area = Screen.FromPoint(Cursor.Position).WorkingArea;
+        if (_settingsSurface)
+        {
+            ClientSize = new Size(Math.Min(580, area.Width - 24), Math.Min(740, area.Height - 32));
+            if (!Visible) Location = new Point(area.Left + (area.Width - Width) / 2, area.Top + (area.Height - Height) / 2);
+        }
+        else
+        {
+            ClientSize = new Size(360, 354);
+            Location = new Point(area.Right - Width - 12, area.Bottom - Height - 12);
+        }
         if (!Visible) Show();
         if (WindowState == FormWindowState.Minimized)
             WindowState = FormWindowState.Normal;
@@ -94,7 +116,7 @@ sealed class GlassWindow : Form
         _wv.CoreWebView2.Settings.IsZoomControlEnabled = false;
         _wv.CoreWebView2.Settings.IsPinchZoomEnabled = false;
         _wv.CoreWebView2.Settings.IsSwipeNavigationEnabled = false;
-        _wv.DefaultBackgroundColor = Color.FromArgb(16, 23, 35);
+        _wv.DefaultBackgroundColor = Color.Transparent;
 
         _wv.CoreWebView2.WebMessageReceived += OnWebMessage;
         _wv.CoreWebView2.NewWindowRequested += (_, e) => e.Handled = true;
@@ -143,6 +165,15 @@ sealed class GlassWindow : Form
                             s.WidgetOpacity = opacity.GetValue<int>();
                         if (node?["widgetMaterial"] is JsonNode material)
                             s.WidgetMaterial = material.GetValue<string>();
+                        if (node?["widgetStyle"] is JsonNode style) s.WidgetStyle = style.GetValue<string>();
+                        if (node?["smartTransparency"] is JsonNode smart) s.SmartTransparency = smart.GetValue<bool>();
+                        if (node?["widgetLabel"] is JsonNode label) s.WidgetLabel = label.GetValue<bool>();
+                        if (node?["widgetLocked"] is JsonNode locked) s.WidgetLocked = locked.GetValue<bool>();
+                        if (node?["widgetScale"] is JsonNode scale) s.WidgetScale = scale.GetValue<int>();
+                        if (node?["wallpaperColor"] is JsonNode autoColor) s.WallpaperColor = autoColor.GetValue<bool>();
+                        if (node?["customColor"] is JsonNode color) s.CustomColor = color.GetValue<string>();
+                        if (node?["menuTint"] is JsonNode tint) s.MenuTint = tint.GetValue<string>();
+                        if (node?["rightClickMenu"] is JsonNode rightClick) s.RightClickMenu = rightClick.GetValue<bool>();
                         s.NormalizeAppearance();
                     });
                     break;
@@ -157,6 +188,14 @@ sealed class GlassWindow : Form
                     break;
                 case "browseFolder":
                     PickRyzenAdjFolder();
+                    break;
+                case "openSettings":
+                    _openSettings?.Invoke();
+                    if (!_settingsSurface && !CaptureMode) Hide();
+                    break;
+                case "openMain":
+                    if (_openMain != null) { _openMain(); Hide(); }
+                    else if (!_settingsSurface) ShowAndActivate();
                     break;
                 case "resetWidgetPos":
                     _resetWidgetPos();
@@ -229,16 +268,30 @@ sealed class GlassWindow : Form
             widgetEnabled = _controller.Settings.WidgetEnabled,
             widgetOpacity = _controller.Settings.WidgetOpacity,
             widgetMaterial = _controller.Settings.WidgetMaterial,
+            widgetStyle = _controller.Settings.WidgetStyle,
+            smartTransparency = _controller.Settings.SmartTransparency,
+            widgetLabel = _controller.Settings.WidgetLabel,
+            widgetLocked = _controller.Settings.WidgetLocked,
+            widgetScale = _controller.Settings.WidgetScale,
+            wallpaperColor = _controller.Settings.WallpaperColor,
+            customColor = _controller.Settings.CustomColor,
+            menuTint = _controller.Settings.MenuTint,
+            rightClickMenu = _controller.Settings.RightClickMenu,
+            wallpaperColors = WallpaperGlass.Palette,
+            previewOnly = _controller.PreviewOnly,
             ryzenAdjPath = _controller.Settings.RyzenAdjPath,
             scriptExists = _controller.Settings.ScriptExists()
         });
     }
 
     internal bool IsUiReady => _ready;
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal bool CaptureMode { get; set; }
     internal Task<string> ExecuteUiAsync(string script) => _wv.CoreWebView2.ExecuteScriptAsync(script);
     internal async void OpenAppearance()
     {
-        if (_ready) await ExecuteUiAsync("navigate('settings');selectTab('appearance')");
+        if (_openSettings != null) _openSettings();
+        else if (_ready) await ExecuteUiAsync("navigate('settings');selectTab('appearance')");
     }
 
     async Task SendAsync(object payload)
@@ -258,6 +311,8 @@ sealed class GlassWindow : Form
     [DllImport("gdi32.dll")] static extern IntPtr CreateRoundRectRgn(int left, int top, int right, int bottom, int width, int height);
     [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr hObject);
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+    [DllImport("dwmapi.dll")] static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref Margins margins);
+    [StructLayout(LayoutKind.Sequential)] struct Margins { public int Left, Right, Top, Bottom; }
     const int WM_NCLBUTTONDOWN = 0xA1;
     const int HT_CAPTION = 2;
     const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
@@ -271,6 +326,16 @@ sealed class GlassWindow : Form
 
     void ApplyRoundedWindow()
     {
+        try
+        {
+            // Windows 11 desktop acrylic. WebView stays transparent; CSS adds only
+            // muted tint/rims. This blurs windows but does not refract their edges.
+            int backdrop = 3;
+            DwmSetWindowAttribute(Handle, 38, ref backdrop, sizeof(int));
+            var margins = new Margins { Left = -1, Right = -1, Top = -1, Bottom = -1 };
+            DwmExtendFrameIntoClientArea(Handle, ref margins);
+        }
+        catch { /* Older Windows keeps the readable CSS dark-material fallback. */ }
         if (Environment.OSVersion.Version.Build >= 22000)
         {
             int pref = DWMWCP_ROUND;
@@ -312,6 +377,7 @@ sealed class GlassWindow : Form
             _controller.SettingsChanged -= PushStateToUi;
             _controller.ProfileApplied -= OnProfileApplied;
             _wv.Dispose();
+            _wallpaperTimer.Dispose();
         }
         base.Dispose(disposing);
     }
