@@ -25,8 +25,9 @@ sealed class GlassWindow : Form
     readonly Action? _openSettings;
     readonly Action? _openMain;
     readonly System.Windows.Forms.Timer _wallpaperTimer = new() { Interval = 5000 };
-    static Task<CoreWebView2Environment>? _environment;
     internal string? InitializationError;
+    internal string? RequestedSection;
+    string? _sectionToOpen;
     bool _ready;
 
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
@@ -64,13 +65,14 @@ sealed class GlassWindow : Form
         _wallpaperTimer.Start();
         Deactivate += (_, _) => { if (!_settingsSurface && !CaptureMode) Hide(); };
 
-        Load += async (_, _) =>
+        Shown += async (_, _) =>
         {
             ApplyRoundedWindow();
             try
             {
                 await InitWebViewAsync();
                 await ExecuteUiAsync(_settingsSurface ? "navigate('settings')" : "navigate('home')");
+                if (_sectionToOpen != null) await ExecuteUiAsync($"selectTab({JsonSerializer.Serialize(_sectionToOpen)})");
                 PushStateToUi();
             }
             catch (Exception ex)
@@ -113,10 +115,11 @@ sealed class GlassWindow : Form
     async Task InitWebViewAsync()
     {
         var udf = Path.Combine(Path.GetTempPath(), "RyzenTempGlass_WebView2" +
-            (_controller.PreviewOnly ? "_Preview" : CaptureMode ? "_Capture" : ""));
-        // Two controls must use the same environment object, not competing
-        // initialization against one user-data folder.
-        var env = await (_environment ??= CoreWebView2Environment.CreateAsync(null, udf));
+            (_controller.PreviewOnly ? "_Preview" : CaptureMode ? "_Capture" : "") +
+            (_settingsSurface ? "_Settings" : "_Menu"));
+        // Separate browser profiles/processes keep the second controller isolated
+        // from a runtime rejecting shared-profile creation (0x8007139F).
+        var env = await CoreWebView2Environment.CreateAsync(null, udf);
         await _wv.EnsureCoreWebView2Async(env);
 
         _wv.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
@@ -199,6 +202,7 @@ sealed class GlassWindow : Form
                     BeginInvoke(new Action(PickRyzenAdjFolder));
                     break;
                 case "openSettings":
+                    RequestedSection = node?["tab"]?.GetValue<string>();
                     // A new controller/modal dialog cannot be created re-entrantly
                     // inside WebView2's COM WebMessageReceived callback.
                     BeginInvoke(new Action(() => _openSettings?.Invoke()));
@@ -299,6 +303,11 @@ sealed class GlassWindow : Form
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal bool CaptureMode { get; set; }
     internal Task<string> ExecuteUiAsync(string script) => _wv.CoreWebView2.ExecuteScriptAsync(script);
+    internal void OpenSection(string section)
+    {
+        _sectionToOpen = section == "connection" ? "connection" : "appearance";
+        if (_ready) _ = ExecuteUiAsync($"selectTab({JsonSerializer.Serialize(_sectionToOpen)})");
+    }
     internal async void OpenAppearance()
     {
         if (_openSettings != null) _openSettings();

@@ -6,6 +6,23 @@ namespace RyzenTempGlass.Tests;
 public class BehaviorTests
 {
     [Fact]
+    public void DetectedExternalPowerPlan_ClearsStaleProfileWithoutApplyingAnything()
+    {
+        const string oldPlan = "11111111-1111-1111-1111-111111111111";
+        const string newPlan = "22222222-2222-2222-2222-222222222222";
+        var c = new RyzenController(new AppSettings());
+        string[] log = [$"Profile key=2; scheme={oldPlan}"];
+        c.RestoreDetectedProfile(oldPlan, null, log);
+        Assert.Equal("2", c.ActiveProfile);
+        c.RestoreDetectedProfile(null, null, log);
+        Assert.Equal("2", c.ActiveProfile); // A read failure is not a changed plan.
+        c.RestoreDetectedProfile(newPlan, null, log);
+        Assert.Null(c.ActiveProfile);
+        c.RestoreDetectedProfile(newPlan, $$"""{"BatteryPlan":"{{newPlan}}"}""", log);
+        Assert.Equal("0", c.ActiveProfile);
+    }
+
+    [Fact]
     public async Task Preview_BlocksAllProfilesBeforeScriptOrPowercfg()
     {
         using var fixture = new ScriptFixture();

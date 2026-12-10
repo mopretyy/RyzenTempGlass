@@ -116,7 +116,10 @@ sealed class TrayApplicationContext : ApplicationContext
 
     void ShowSettings()
     {
-        if (!_exiting) _settingsWindow.ShowAndActivate();
+        if (_exiting) return;
+        _settingsWindow.OpenSection(_mainWindow.RequestedSection ?? "appearance");
+        _mainWindow.RequestedSection = null;
+        _settingsWindow.ShowAndActivate();
     }
 
     void ShowMainWindow()

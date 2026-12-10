@@ -109,6 +109,9 @@ internal static class WindowsCapture
             await Ui(settings, $"document.getElementById('inp-path').value={JsonSerializer.Serialize(Path.Combine(output, "missing"))};document.getElementById('save-path').click()");
             Check(!controller.Settings.ScriptExists(), "Invalid engine path detected");
             menu.ShowAndActivate();
+            await Click(menu, "connect-main");
+            Check(await settings.ExecuteUiAsync("document.getElementById('settings-scroll').scrollTop>0") == "true", "Connect link opens connection section in settings");
+            menu.ShowAndActivate();
             await Click(menu, "mode-1");
             Check(controller.LastMessageIsError && controller.ActiveProfile == "2", "Missing script cannot change active profile");
             Shot("after-error", menu.Bounds);

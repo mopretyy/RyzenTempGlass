@@ -87,33 +87,26 @@ public sealed class RyzenController
                 return;
 
             var battStatePath = Path.Combine(appRoot, "RyzenBattery.state.json");
-            if (File.Exists(battStatePath))
-            {
-                var bp = ParseBatteryPlan(File.ReadAllText(battStatePath, Encoding.UTF8));
-                if (bp != null && string.Equals(activeScheme, bp, StringComparison.OrdinalIgnoreCase))
-                {
-                    ActiveProfile = "0";
-                    NotifyStateChanged();
-                    return;
-                }
-            }
-
             var logPath = Path.Combine(classicRoot, "Ryzen Last Result.log");
-            if (File.Exists(logPath))
-            {
-                var matched = MatchLastResultLog(File.ReadAllLines(logPath), activeScheme);
-                if (matched != null)
-                {
-                    ActiveProfile = matched;
-                    NotifyStateChanged();
-                    return;
-                }
-            }
+            RestoreDetectedProfile(activeScheme,
+                File.Exists(battStatePath) ? File.ReadAllText(battStatePath, Encoding.UTF8) : null,
+                File.Exists(logPath) ? File.ReadAllLines(logPath) : []);
         }
         catch
         {
             // Не удалось прочитать состояние — не блокируем запуск.
         }
+    }
+
+    // Read-only detection seam: an actual no-match must clear the old highlight.
+    // Unknown scheme/read failure is not evidence of a change and preserves it.
+    internal void RestoreDetectedProfile(string? activeScheme, string? batteryJson, IEnumerable<string> logLines)
+    {
+        if (PreviewOnly || string.IsNullOrWhiteSpace(activeScheme)) return;
+        var battery = batteryJson == null ? null : ParseBatteryPlan(batteryJson);
+        ActiveProfile = battery != null && string.Equals(battery, activeScheme, StringComparison.OrdinalIgnoreCase)
+            ? "0" : MatchLastResultLog(logLines, activeScheme);
+        NotifyStateChanged();
     }
 
     public async Task<ApplyResult> ApplyProfileAsync(string key)
