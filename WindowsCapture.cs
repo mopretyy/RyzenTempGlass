@@ -25,7 +25,7 @@ internal static class WindowsCapture
         {
             StoragePath = Path.Combine(output, "fixture-settings.json"),
             RyzenAdjPath = root, WidgetEnabled = true,
-            WidgetX = area.Left + 32, WidgetY = area.Top + 36
+            WidgetX = area.Left + 80, WidgetY = area.Top + area.Height / 2 + 12
         };
     }
 

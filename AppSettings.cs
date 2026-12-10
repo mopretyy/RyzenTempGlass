@@ -132,7 +132,7 @@ public sealed class AppSettings
 
         var primary = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080);
         return new Point(
-            primary.Right - widgetSize.Width - 24,
-            primary.Bottom - widgetSize.Height - 24);
+            primary.Left + 40,
+            primary.Top + 40);
     }
 }

@@ -334,7 +334,10 @@ sealed class GlassWindow : Form
     [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr hObject);
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
     [DllImport("dwmapi.dll")] static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref Margins margins);
+    [DllImport("user32.dll")] static extern int SetWindowCompositionAttribute(IntPtr hwnd, ref CompositionData data);
     [StructLayout(LayoutKind.Sequential)] struct Margins { public int Left, Right, Top, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] struct AccentPolicy { public int State, Flags, GradientColor, Animation; }
+    [StructLayout(LayoutKind.Sequential)] struct CompositionData { public int Attribute; public IntPtr Data; public int Size; }
     const int WM_NCLBUTTONDOWN = 0xA1;
     const int HT_CAPTION = 2;
     const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
@@ -352,12 +355,30 @@ sealed class GlassWindow : Form
         {
             // Windows 11 desktop acrylic. WebView stays transparent; CSS adds only
             // muted tint/rims. This blurs windows but does not refract their edges.
-            int backdrop = 3;
             int dark = 1;
             DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
-            DwmSetWindowAttribute(Handle, 38, ref backdrop, sizeof(int));
             var margins = new Margins { Left = -1, Right = -1, Top = -1, Bottom = -1 };
             DwmExtendFrameIntoClientArea(Handle, ref margins);
+            // System acrylic adds its own almost-opaque tint, then CSS would tint
+            // twice. Prefer compositor blur with no extra colour; CSS supplies the
+            // approved .54 neutral glass. Older/unsupported systems use acrylic.
+            int none = 1;
+            DwmSetWindowAttribute(Handle, 38, ref none, sizeof(int));
+            bool blurred = false;
+            var policy = new AccentPolicy { State = 3, Flags = 2 };
+            var memory = Marshal.AllocHGlobal(Marshal.SizeOf<AccentPolicy>());
+            try
+            {
+                Marshal.StructureToPtr(policy, memory, false);
+                var data = new CompositionData { Attribute = 19, Data = memory, Size = Marshal.SizeOf<AccentPolicy>() };
+                blurred = SetWindowCompositionAttribute(Handle, ref data) != 0;
+            }
+            finally { Marshal.FreeHGlobal(memory); }
+            if (!blurred)
+            {
+                int acrylic = 3;
+                DwmSetWindowAttribute(Handle, 38, ref acrylic, sizeof(int));
+            }
         }
         catch { /* Older Windows keeps the readable CSS dark-material fallback. */ }
         if (Environment.OSVersion.Version.Build >= 22000)

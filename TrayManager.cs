@@ -108,6 +108,7 @@ sealed class TrayManager : IDisposable
 
     void OnProfileApplied(ApplyResult result)
     {
+        if (_controller.PreviewOnly) return;
         if (!result.Success)
         {
             _notifyIcon.ShowBalloonTip(3500, "Ryzen Temp", result.Detail, ToolTipIcon.Error);

@@ -6,6 +6,17 @@ namespace RyzenTempGlass.Tests;
 public class BehaviorTests
 {
     [Fact]
+    public void NewCapsule_DefaultsToApprovedTopLeft_WithoutOverridingSavedPosition()
+    {
+        var area = System.Windows.Forms.Screen.PrimaryScreen!.WorkingArea;
+        var s = new AppSettings();
+        Assert.Equal(new System.Drawing.Point(area.Left + 40, area.Top + 40),
+            s.GetSafeWidgetLocation(new System.Drawing.Size(324, 60)));
+        s.WidgetX = area.Left + 100; s.WidgetY = area.Top + 100;
+        Assert.Equal(new System.Drawing.Point(area.Left + 100, area.Top + 100),
+            s.GetSafeWidgetLocation(new System.Drawing.Size(324, 60)));
+    }
+    [Fact]
     public void DetectedExternalPowerPlan_ClearsStaleProfileWithoutApplyingAnything()
     {
         const string oldPlan = "11111111-1111-1111-1111-111111111111";
