@@ -32,9 +32,18 @@ sealed class TrayManager : IDisposable
         {
             Renderer = new DarkMenuRenderer(),
             ShowCheckMargin = true,
-            ShowImageMargin = false
+            ShowImageMargin = false,
+            Font = new Font("Segoe UI", 10),
+            Padding = new Padding(7),
+            BackColor = Color.FromArgb(25, 35, 51)
         };
 
+        _menu.Items.Add(new ToolStripLabel("RYZEN TEMP · БЫСТРЫЙ ДОСТУП")
+        {
+            ForeColor = Color.FromArgb(128, 202, 255),
+            Font = new Font("Segoe UI", 8, FontStyle.Bold),
+            Padding = new Padding(6, 7, 6, 7)
+        });
         _statusItem = new ToolStripMenuItem("Режим: не выбран") { Enabled = false };
         _menu.Items.Add(_statusItem);
         _menu.Items.Add(new ToolStripSeparator());
@@ -46,6 +55,7 @@ sealed class TrayManager : IDisposable
             {
                 _ = _controller.ApplyProfileAsync(key);
             });
+            item.Padding = new Padding(5, 6, 12, 6);
             _profileItems[key] = item;
             _menu.Items.Add(item);
         }
@@ -84,6 +94,9 @@ sealed class TrayManager : IDisposable
         _controller.ProfileApplied += OnProfileApplied;
         Refresh();
     }
+
+    internal void ShowForCapture(Point point) => _menu.Show(point);
+    internal void CloseForCapture() => _menu.Close();
 
     void OnTrayMouseUp(object? sender, MouseEventArgs e)
     {
@@ -177,7 +190,7 @@ sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
     protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
     {
         var r = e.ImageRectangle;
-        using var pen = new Pen(Color.FromArgb(52, 199, 89), 1.8f)
+        using var pen = new Pen(Color.FromArgb(128, 202, 255), 1.8f)
         {
             StartCap = System.Drawing.Drawing2D.LineCap.Round,
             EndCap = System.Drawing.Drawing2D.LineCap.Round
@@ -197,9 +210,9 @@ sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
 
 sealed class DarkColorTable : ProfessionalColorTable
 {
-    static readonly Color Bg = Color.FromArgb(26, 26, 30);
-    static readonly Color Hover = Color.FromArgb(44, 44, 52);
-    static readonly Color Border = Color.FromArgb(52, 52, 60);
+    static readonly Color Bg = Color.FromArgb(25, 35, 51);
+    static readonly Color Hover = Color.FromArgb(42, 63, 88);
+    static readonly Color Border = Color.FromArgb(63, 84, 111);
 
     public override Color ToolStripDropDownBackground => Bg;
     public override Color MenuBorder => Border;
@@ -212,8 +225,8 @@ sealed class DarkColorTable : ProfessionalColorTable
     public override Color ImageMarginGradientBegin => Bg;
     public override Color ImageMarginGradientMiddle => Bg;
     public override Color ImageMarginGradientEnd => Bg;
-    public override Color SeparatorDark => Color.FromArgb(46, 46, 54);
-    public override Color SeparatorLight => Color.FromArgb(46, 46, 54);
+    public override Color SeparatorDark => Color.FromArgb(43, 58, 79);
+    public override Color SeparatorLight => Color.FromArgb(43, 58, 79);
     public override Color CheckBackground => Color.Transparent;
     public override Color CheckSelectedBackground => Color.Transparent;
     public override Color CheckPressedBackground => Color.Transparent;

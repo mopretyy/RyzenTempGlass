@@ -33,11 +33,11 @@ sealed class GlassWindow : Form
         _exitApp = exitApp;
 
         Text = "Ryzen Temp";
-        ClientSize = new Size(460, 412);
+        ClientSize = new Size(780, 650);
         MinimumSize = MaximumSize = Size;
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.CenterScreen;
-        BackColor = Color.FromArgb(17, 17, 19);
+        BackColor = Color.FromArgb(16, 23, 35);
         MaximizeBox = false;
         ShowInTaskbar = true;
 
@@ -93,7 +93,7 @@ sealed class GlassWindow : Form
         _wv.CoreWebView2.Settings.IsZoomControlEnabled = false;
         _wv.CoreWebView2.Settings.IsPinchZoomEnabled = false;
         _wv.CoreWebView2.Settings.IsSwipeNavigationEnabled = false;
-        _wv.DefaultBackgroundColor = Color.FromArgb(17, 17, 19);
+        _wv.DefaultBackgroundColor = Color.FromArgb(16, 23, 35);
 
         _wv.CoreWebView2.WebMessageReceived += OnWebMessage;
         _wv.CoreWebView2.NewWindowRequested += (_, e) => e.Handled = true;
@@ -135,14 +135,24 @@ sealed class GlassWindow : Form
                     var enabled = node?["enabled"]?.GetValue<bool>() ?? true;
                     _controller.UpdateSettings(s => s.WidgetEnabled = enabled);
                     break;
-                case "setWidgetTopMost":
-                    var topMost = node?["topMost"]?.GetValue<bool>() ?? false;
-                    _controller.UpdateSettings(s => s.WidgetTopMost = topMost);
+                case "setAppearance":
+                    _controller.UpdateSettings(s =>
+                    {
+                        if (node?["widgetOpacity"] is JsonNode opacity)
+                            s.WidgetOpacity = opacity.GetValue<int>();
+                        if (node?["widgetMaterial"] is JsonNode material)
+                            s.WidgetMaterial = material.GetValue<string>();
+                        s.NormalizeAppearance();
+                    });
                     break;
                 case "setRyzenAdjPath":
                     var path = node?["path"]?.GetValue<string>() ?? "";
                     if (!string.IsNullOrWhiteSpace(path))
+                    {
                         _controller.UpdateSettings(s => s.RyzenAdjPath = path.Trim(), refreshProfile: true);
+                        _ = SendAsync(new { type = "toast", detail = _controller.Settings.ScriptExists()
+                            ? "Путь сохранён. Скрипт найден." : "Путь сохранён, но скрипт не найден. Проверь папку.", bad = !_controller.Settings.ScriptExists() });
+                    }
                     break;
                 case "browseFolder":
                     PickRyzenAdjFolder();
@@ -165,7 +175,10 @@ sealed class GlassWindow : Form
                     break;
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _ = SendAsync(new { type = "toast", detail = $"Не удалось сохранить изменение: {ex.Message}", bad = true });
+        }
     }
 
     void PickRyzenAdjFolder()
@@ -213,10 +226,18 @@ sealed class GlassWindow : Form
             busy = _controller.IsBusy,
             busyKey = _controller.BusyKey,
             widgetEnabled = _controller.Settings.WidgetEnabled,
-            widgetTopMost = _controller.Settings.WidgetTopMost,
+            widgetOpacity = _controller.Settings.WidgetOpacity,
+            widgetMaterial = _controller.Settings.WidgetMaterial,
             ryzenAdjPath = _controller.Settings.RyzenAdjPath,
             scriptExists = _controller.Settings.ScriptExists()
         });
+    }
+
+    internal bool IsUiReady => _ready;
+    internal Task<string> ExecuteUiAsync(string script) => _wv.CoreWebView2.ExecuteScriptAsync(script);
+    internal async void OpenAppearance()
+    {
+        if (_ready) await ExecuteUiAsync("navigate('settings');selectTab('appearance')");
     }
 
     async Task SendAsync(object payload)

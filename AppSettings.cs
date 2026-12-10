@@ -13,7 +13,16 @@ public sealed class AppSettings
 
     public string RyzenAdjPath { get; set; } = DefaultRyzenAdjPath;
     public bool WidgetEnabled { get; set; } = true;
-    public bool WidgetTopMost { get; set; } = false;
+    // Legacy WidgetTopMost in old JSON is intentionally ignored: v3 is desktop-only.
+    public int WidgetOpacity { get; set; } = 62;
+    public string WidgetMaterial { get; set; } = "crystal";
+
+    public void NormalizeAppearance()
+    {
+        WidgetOpacity = Math.Clamp(WidgetOpacity, 25, 90);
+        if (WidgetMaterial is not ("crystal" or "frost" or "smoke"))
+            WidgetMaterial = "crystal";
+    }
     public int? WidgetX { get; set; }
     public int? WidgetY { get; set; }
 
@@ -41,6 +50,7 @@ public sealed class AppSettings
                 {
                     if (string.IsNullOrWhiteSpace(parsed.RyzenAdjPath))
                         parsed.RyzenAdjPath = DefaultRyzenAdjPath;
+                    parsed.NormalizeAppearance();
                     return parsed;
                 }
             }
@@ -59,6 +69,7 @@ public sealed class AppSettings
         if (!string.IsNullOrEmpty(dir))
             Directory.CreateDirectory(dir);
 
+        NormalizeAppearance();
         var json = JsonSerializer.Serialize(this, JsonOptions);
         var tmp = path + ".tmp";
         File.WriteAllText(tmp, json);

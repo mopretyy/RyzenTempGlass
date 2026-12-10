@@ -17,7 +17,8 @@ public class CoreTests
             {
                 RyzenAdjPath = @"C:\Tools\RyzenAdj",
                 WidgetEnabled = false,
-                WidgetTopMost = true,
+                WidgetOpacity = 72,
+                WidgetMaterial = "smoke",
                 WidgetX = 120,
                 WidgetY = 240
             };
@@ -27,7 +28,8 @@ public class CoreTests
 
             Assert.Equal(@"C:\Tools\RyzenAdj", loaded.RyzenAdjPath);
             Assert.False(loaded.WidgetEnabled);
-            Assert.True(loaded.WidgetTopMost);
+            Assert.Equal(72, loaded.WidgetOpacity);
+            Assert.Equal("smoke", loaded.WidgetMaterial);
             Assert.Equal(120, loaded.WidgetX);
             Assert.Equal(240, loaded.WidgetY);
         }

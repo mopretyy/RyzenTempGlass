@@ -1,0 +1,115 @@
+using System.Diagnostics;
+using Xunit;
+
+namespace RyzenTempGlass.Tests;
+
+public class BehaviorTests
+{
+    [Theory]
+    [InlineData(-100, "unknown", 25, "crystal")]
+    [InlineData(400, "smoke", 90, "smoke")]
+    [InlineData(65, "frost", 65, "frost")]
+    public void Appearance_ClampsAndValidates(int opacity, string material, int expectedOpacity, string expectedMaterial)
+    {
+        var s = new AppSettings { WidgetOpacity = opacity, WidgetMaterial = material };
+        s.NormalizeAppearance();
+        Assert.Equal(expectedOpacity, s.WidgetOpacity);
+        Assert.Equal(expectedMaterial, s.WidgetMaterial);
+    }
+
+    [Fact]
+    public void LegacyTopMost_IsIgnored_AndNeverWrittenBack()
+    {
+        var file = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(file, """{"WidgetTopMost":true,"WidgetOpacity":500,"WidgetMaterial":"other"}""");
+            var s = AppSettings.Load(file);
+            Assert.Equal(90, s.WidgetOpacity);
+            Assert.Equal("crystal", s.WidgetMaterial);
+            s.Save(file);
+            Assert.DoesNotContain("WidgetTopMost", File.ReadAllText(file));
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Fact]
+    public void CorruptSettings_FallBackWithoutCrash()
+    {
+        var file = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(file, "{invalid");
+            Assert.Equal(62, AppSettings.Load(file).WidgetOpacity);
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Theory]
+    [InlineData("broken")]
+    [InlineData("""{"Status":"ERROR","Detail":"Отказ"}""")]
+    public void FailedResponse_DoesNotChangeActiveProfile(string json)
+    {
+        var result = RyzenController.ParseApplyResultJson(json, "3", "1");
+        Assert.False(result.Success);
+        Assert.Equal("1", result.ActiveKey);
+    }
+
+    [Fact]
+    public async Task UnknownProfile_IsRejectedBeforeLaunchingAnything()
+    {
+        var c = new RyzenController(new AppSettings());
+        var result = await c.ApplyProfileAsync("4");
+        Assert.False(result.Success);
+        Assert.False(c.IsBusy);
+        Assert.Null(c.ActiveProfile);
+    }
+
+    [Fact]
+    public async Task Timeout_ClearsBusyBeforeFinalNotification_AndKillsProcess()
+    {
+        using var fixture = new ScriptFixture();
+        var pidPath = Path.Combine(fixture.Root, "pid.txt");
+        fixture.Script($"$PID | Set-Content -LiteralPath '{pidPath.Replace("'", "''")}'\nStart-Sleep -Seconds 30");
+        var c = new RyzenController(new AppSettings { RyzenAdjPath = fixture.Root }, TimeSpan.FromSeconds(2));
+        bool? busyAtCompletion = null;
+        c.ProfileApplied += _ => busyAtCompletion = c.IsBusy;
+        var result = await c.ApplyProfileAsync("1");
+        Assert.False(result.Success);
+        Assert.Contains("не ответил", result.Detail);
+        Assert.False(c.IsBusy);
+        Assert.Null(c.BusyKey);
+        Assert.Equal(false, busyAtCompletion);
+        if (File.Exists(pidPath))
+        {
+            int pid = int.Parse(File.ReadAllText(pidPath).Trim());
+            await Task.Delay(250);
+            Assert.DoesNotContain(Process.GetProcesses(), p => p.Id == pid && !p.HasExited);
+        }
+    }
+
+    [Fact]
+    public async Task NonZeroExit_CannotBecomeSuccessEvenWithActiveJson()
+    {
+        using var fixture = new ScriptFixture();
+        fixture.Script("""'{"Status":"ACTIVE","Detail":"OK"}' | Set-Content -LiteralPath $ResultPath; exit 5""");
+        var c = new RyzenController(new AppSettings { RyzenAdjPath = fixture.Root });
+        var result = await c.ApplyProfileAsync("2");
+        Assert.False(result.Success);
+        Assert.Contains("exitCode=5", result.Detail);
+        Assert.Null(c.ActiveProfile);
+    }
+
+    sealed class ScriptFixture : IDisposable
+    {
+        public string Root { get; } = Path.Combine(Path.GetTempPath(), "rtg-tests-" + Guid.NewGuid().ToString("N"));
+        public void Script(string body)
+        {
+            var classic = Path.Combine(Root, "Ryzen Control Classic");
+            Directory.CreateDirectory(classic);
+            File.WriteAllText(Path.Combine(classic, "Ryzen Temp Menu.ps1"),
+                "param([string]$ApplyProfile,[string]$ResultPath)\n" + body);
+        }
+        public void Dispose() { if (Directory.Exists(Root)) Directory.Delete(Root, true); }
+    }
+}

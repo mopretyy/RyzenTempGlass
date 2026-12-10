@@ -1,578 +1,71 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ryzen Temp</title>
 <style>
-*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-:root{
-  --bg:#111113;
-  --surface:#1a1a1e;
-  --surface-hover:#222227;
-  --border:rgba(255,255,255,.08);
-  --border-strong:rgba(255,255,255,.15);
-  --text:#f4f4f6;
-  --muted:#8e8e98;
-  --dim:#5c5c66;
-}
-html,body{
-  width:100%;height:100%;overflow:hidden;
-  background:var(--bg);
-  color:var(--text);
-  font-family:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;
-  -webkit-font-smoothing:antialiased;
-  user-select:none;cursor:default;
-}
-body{
-  display:flex;flex-direction:column;
-  border:1px solid rgba(255,255,255,.07);
-}
-
-/* Top bar */
-#bar{
-  flex:0 0 46px;
-  display:flex;align-items:center;gap:8px;
-  padding:0 10px 0 18px;
-}
-.brand{
-  display:flex;align-items:center;gap:9px;
-  min-width:0;flex:1;
-}
-.status-dot{
-  width:7px;height:7px;border-radius:50%;flex:0 0 auto;
-  background:var(--dim);
-  transition:background .25s ease,box-shadow .25s ease;
-}
-.brand-title{
-  font-size:13px;font-weight:600;letter-spacing:-.01em;
-  color:var(--text);
-}
-.active-pill{
-  font-size:11.5px;font-weight:500;
-  color:var(--muted);
-  background:rgba(255,255,255,.045);
-  border:1px solid rgba(255,255,255,.06);
-  border-radius:999px;
-  padding:2px 8px;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-  transition:color .2s ease,border-color .2s ease,background .2s ease;
-}
-.bar-actions{
-  display:flex;align-items:center;gap:2px;
-}
-.icon-btn{
-  width:30px;height:30px;border:0;border-radius:8px;
-  background:transparent;color:var(--muted);
-  display:flex;align-items:center;justify-content:center;
-  cursor:default;
-  transition:background .15s ease,color .15s ease;
-}
-.icon-btn svg{
-  width:14px;height:14px;stroke:currentColor;stroke-width:1.6;
-  fill:none;stroke-linecap:round;stroke-linejoin:round;
-}
-.icon-btn:hover{background:rgba(255,255,255,.07);color:var(--text)}
-.icon-btn.on{color:#f4f4f6;background:rgba(255,255,255,.08)}
-.icon-btn.close:hover{background:rgba(239,68,68,.2);color:#ff6b6b}
-
-/* Main view */
-#main-view{
-  flex:1 1 auto;
-  display:flex;flex-direction:column;
-  padding:4px 18px 18px;
-  gap:12px;
-  min-height:0;
-}
-
-#script-warn{
-  display:none;align-items:center;justify-content:space-between;gap:10px;
-  padding:9px 12px;border-radius:11px;
-  background:rgba(245,158,11,.1);
-  border:1px solid rgba(245,158,11,.25);
-  font-size:12px;color:#fcd34d;
-}
-#script-warn.show{display:flex}
-#script-warn button{
-  flex:0 0 auto;border:0;border-radius:7px;
-  padding:4px 10px;font-family:inherit;font-size:11.5px;font-weight:600;
-  background:rgba(245,158,11,.2);color:#fde68a;cursor:default;
-}
-#script-warn button:hover{background:rgba(245,158,11,.32)}
-
-#grid{
-  flex:1 1 auto;
-  display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;
-  gap:10px;
-  min-height:0;
-}
-.mode{
-  position:relative;overflow:hidden;
-  border-radius:14px;
-  background:var(--surface);
-  border:1px solid var(--border);
-  padding:14px 15px;
-  display:flex;flex-direction:column;justify-content:space-between;
-  transition:background .18s ease,border-color .18s ease,transform .15s ease,opacity .18s ease;
-}
-.mode:hover{
-  background:var(--surface-hover);
-  border-color:var(--border-strong);
-}
-.mode:active{transform:scale(.985)}
-.mode.off{opacity:.42;pointer-events:none}
-
-.mode[data-k="0"]{--c:52,199,89}
-.mode[data-k="1"]{--c:90,200,250}
-.mode[data-k="2"]{--c:167,139,250}
-.mode[data-k="3"]{--c:251,146,60}
-
-.mode .top{
-  display:flex;align-items:center;justify-content:space-between;
-}
-.mode .key-badge{
-  width:22px;height:22px;border-radius:6px;
-  display:flex;align-items:center;justify-content:center;
-  font-size:11px;font-weight:600;
-  background:rgba(255,255,255,.06);
-  color:var(--muted);
-  transition:background .2s ease,color .2s ease;
-}
-.mode .check{
-  width:16px;height:16px;opacity:0;transform:scale(.7);
-  transition:opacity .2s ease,transform .2s ease;
-}
-.mode .check svg{
-  width:16px;height:16px;stroke:rgb(var(--c));stroke-width:2.2;
-  fill:none;stroke-linecap:round;stroke-linejoin:round;
-}
-.mode .name{
-  font-size:15px;font-weight:600;letter-spacing:-.015em;
-  color:var(--text);
-}
-.mode .note{
-  font-size:12px;color:var(--muted);margin-top:2px;
-}
-
-.mode.on{
-  background:rgba(var(--c),.11);
-  border-color:rgba(var(--c),.45);
-}
-.mode.on .key-badge{
-  background:rgb(var(--c));
-  color:#0c0c0e;
-}
-.mode.on .note{
-  color:rgba(var(--c),.9);
-}
-.mode.on .check{
-  opacity:1;transform:scale(1);
-}
-
-.mode .spin{
-  position:absolute;inset:0;display:none;
-  align-items:center;justify-content:center;
-  background:rgba(17,17,19,.62);
-}
-.mode.wait .spin{display:flex}
-.spin i{
-  width:18px;height:18px;border-radius:50%;
-  border:2px solid rgba(255,255,255,.16);
-  border-top-color:#fff;
-  animation:spin .7s linear infinite;
-}
-@keyframes spin{to{transform:rotate(360deg)}}
-
-/* Bottom restore button */
-#restore{
-  flex:0 0 42px;
-  width:100%;border-radius:12px;
-  border:1px solid var(--border);
-  background:var(--surface);
-  color:var(--muted);
-  font-family:inherit;font-size:13px;font-weight:500;
-  display:flex;align-items:center;justify-content:center;gap:8px;
-  cursor:default;
-  transition:background .15s ease,color .15s ease,border-color .15s ease,transform .12s ease;
-}
-#restore svg{
-  width:14px;height:14px;stroke:currentColor;stroke-width:1.65;
-  fill:none;stroke-linecap:round;stroke-linejoin:round;
-}
-#restore:hover:not(:disabled){
-  background:var(--surface-hover);color:var(--text);border-color:var(--border-strong);
-}
-#restore:active:not(:disabled){transform:scale(.99)}
-#restore:disabled{opacity:.42}
-.kbd{
-  font-size:10.5px;font-weight:600;
-  padding:1px 6px;border-radius:5px;
-  background:rgba(255,255,255,.06);
-  color:var(--dim);
-}
-
-/* Settings drawer */
-#settings-view{
-  position:fixed;inset:46px 0 0 0;z-index:20;
-  background:var(--bg);
-  padding:6px 18px 18px;
-  display:none;flex-direction:column;gap:14px;
-}
-#settings-view.open{display:flex}
-.set-head{
-  display:flex;align-items:center;justify-content:space-between;
-}
-.set-title{
-  font-size:14px;font-weight:600;color:var(--text);
-}
-.back-btn{
-  border:1px solid var(--border);border-radius:8px;
-  background:var(--surface);color:var(--text);
-  padding:5px 11px;font-family:inherit;font-size:12px;font-weight:500;
-  cursor:default;
-}
-.back-btn:hover{background:var(--surface-hover);border-color:var(--border-strong)}
-
-.field{display:flex;flex-direction:column;gap:6px}
-.field label{font-size:12px;font-weight:500;color:var(--muted)}
-.path-row{display:flex;gap:8px}
-.path-row input{
-  flex:1;min-width:0;height:34px;border-radius:9px;
-  border:1px solid var(--border);background:var(--surface);
-  color:var(--text);padding:0 10px;
-  font-family:inherit;font-size:12.5px;outline:none;
-}
-.path-row input:focus{border-color:rgba(255,255,255,.28)}
-.btn-sec{
-  height:34px;padding:0 12px;border-radius:9px;
-  border:1px solid var(--border);background:var(--surface);
-  color:var(--text);font-family:inherit;font-size:12px;font-weight:500;
-  cursor:default;
-}
-.btn-sec:hover{background:var(--surface-hover);border-color:var(--border-strong)}
-.path-hint{font-size:11.5px;color:var(--muted)}
-.path-hint.ok{color:#4ade80}
-.path-hint.bad{color:#f87171}
-
-.toggle-list{
-  display:flex;flex-direction:column;
-  border:1px solid var(--border);border-radius:12px;
-  background:var(--surface);overflow:hidden;
-}
-.toggle-row{
-  display:flex;align-items:center;justify-content:space-between;gap:12px;
-  padding:11px 13px;
-}
-.toggle-row + .toggle-row{border-top:1px solid var(--border)}
-.toggle-row .t-title{font-size:13px;font-weight:500;color:var(--text)}
-.toggle-row .t-sub{font-size:11.5px;color:var(--muted);margin-top:1px}
-
-.switch{
-  position:relative;width:36px;height:20px;flex:0 0 auto;
-  border-radius:999px;border:0;
-  background:rgba(255,255,255,.14);
-  transition:background .18s ease;
-  cursor:default;
-}
-.switch::after{
-  content:'';position:absolute;top:2px;left:2px;
-  width:16px;height:16px;border-radius:50%;
-  background:#fff;transition:transform .18s ease;
-}
-.switch.on{background:#34c759}
-.switch.on::after{transform:translateX(16px)}
-
-.set-actions{
-  margin-top:auto;
-  display:flex;align-items:center;justify-content:space-between;gap:8px;
-}
-.btn-primary{
-  height:36px;padding:0 16px;border-radius:9px;border:0;
-  background:#f4f4f6;color:#111113;
-  font-family:inherit;font-size:12.5px;font-weight:600;
-  cursor:default;
-}
-.btn-primary:hover{background:#fff}
-.btn-danger-link{
-  border:0;background:transparent;color:var(--muted);
-  font-family:inherit;font-size:12px;padding:6px 4px;cursor:default;
-}
-.btn-danger-link:hover{color:#f87171}
-
-/* Toast */
-#toast{
-  position:fixed;left:18px;right:18px;bottom:18px;z-index:30;
-  border-radius:11px;padding:10px 13px;
-  font-size:12px;line-height:1.35;
-  background:#202026;
-  border:1px solid rgba(255,255,255,.12);
-  box-shadow:0 12px 32px rgba(0,0,0,.55);
-  color:var(--text);
-  opacity:0;transform:translateY(10px);pointer-events:none;
-  transition:opacity .2s ease,transform .22s ease;
-}
-#toast.show{opacity:1;transform:translateY(0)}
-#toast.bad{background:#2c1618;border-color:rgba(248,113,113,.35);color:#fecaca}
-</style>
-</head>
+:root{color-scheme:dark;--bg:#101723;--panel:#192333;--line:#2b3a4f;--text:#edf4fc;--muted:#a3b3c8;--ice:#80caff;--jade:#66ddb5;--iris:#b9abff;--peach:#ffbd85}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:13px "Segoe UI Variable","Segoe UI",sans-serif;user-select:none;overflow:hidden}button,input,select{font:inherit}button{color:inherit;cursor:pointer}button:disabled{opacity:.48;cursor:wait}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ice);outline-offset:3px}button{transition:background .15s,border-color .15s,transform .15s}button:active:not(:disabled){transform:translateY(1px)}svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}button svg{pointer-events:none}
+#bar{height:46px;display:flex;align-items:center;justify-content:space-between;padding:0 12px 0 20px;border-bottom:1px solid var(--line);background:#121c29}.brand{display:flex;align-items:center;gap:10px;font-weight:650;letter-spacing:.3px}.brand svg{color:var(--ice)}.version{color:var(--muted);font-size:10px;font-weight:500;border:1px solid var(--line);border-radius:5px;padding:2px 6px}.bar-actions{display:flex;gap:4px}.icon-btn{display:grid;place-items:center;width:32px;height:29px;border:0;border-radius:7px;background:transparent;color:var(--muted)}.icon-btn:hover{background:var(--line);color:white}.icon-btn.close:hover{background:#833c4d}.icon-btn svg{width:15px;height:15px}
+.shell{display:grid;grid-template-columns:164px 1fr;height:calc(100vh - 46px)}aside{padding:24px 12px;background:#121c29;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:6px}.eyebrow{font-size:10px;letter-spacing:1.8px;text-transform:uppercase;color:var(--muted);font-weight:600}aside .eyebrow{padding:0 12px;margin-bottom:12px}.nav-btn{display:flex;align-items:center;gap:10px;border:1px solid transparent;background:transparent;color:var(--muted);padding:11px 12px;text-align:left;border-radius:10px;font-weight:550}.nav-btn.active{color:var(--ice);background:#203349;border-color:#344e69}.nav-btn:hover:not(.active){background:var(--panel)}.nav-btn svg{width:17px;height:17px}.aside-foot{margin-top:auto;padding:12px;color:var(--muted);font-size:11px;line-height:1.6}.aside-foot strong{display:block;color:#d0dced;font-size:12px}.aside-foot .tiny-line{width:25px;height:2px;background:var(--ice);margin-bottom:12px}
+main{overflow:auto;padding:25px 26px 18px;background:radial-gradient(ellipse at 95% 0,#22324855,transparent 55%),var(--bg)}.page{display:none}.page.active{display:block}.heading{display:flex;align-items:start;justify-content:space-between;gap:12px;margin-bottom:18px}h1{font-size:26px;letter-spacing:-.8px;margin:4px 0 3px;font-weight:650}p{margin:0;color:var(--muted);line-height:1.5}h2{font-size:14px;margin:0;font-weight:600}.muted{color:var(--muted)}.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:20px;padding:6px 10px;font-size:10px;white-space:nowrap}.chip i{width:5px;height:5px;border-radius:50%;background:var(--jade)}.chip.bad i{background:var(--peach)}
+.hero{display:flex;align-items:center;gap:20px;min-height:112px;padding:16px 20px;margin-bottom:18px;border:1px solid #3b4e68;border-radius:17px;background:linear-gradient(110deg,#26394d,#1a2637 65%);position:relative;overflow:hidden}.hero:after{content:"";position:absolute;right:-35px;top:-70px;width:230px;height:230px;border:1px solid #80caff16;border-radius:50%;box-shadow:0 0 0 22px #80caff06,0 0 0 46px #80caff04;pointer-events:none}.power{width:68px;height:68px;border-radius:50%;display:grid;place-items:center;border:1px solid #80caff44;background:linear-gradient(145deg,#80caff20,#80caff05);box-shadow:inset 0 1px #ffffff20;flex-shrink:0;color:var(--ice)}.power svg{width:30px;height:30px}.hero h2{font-size:24px;letter-spacing:-.5px;margin:4px 0}.hero p{font-size:11px;max-width:330px}.hero .eyebrow{font-size:9px}.busy .power{animation:pulse 1s infinite alternate}.section-label{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.section-label span{font-size:10px;color:var(--muted)}
+#grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.mode{position:relative;min-height:135px;overflow:hidden;text-align:left;border-radius:14px;padding:14px;border:1px solid var(--line);background:linear-gradient(125deg,color-mix(in srgb,var(--c) 7%,#192333),#192333)}.mode:hover:not(:disabled){border-color:color-mix(in srgb,var(--c) 65%,#2b3a4f);background:linear-gradient(120deg,color-mix(in srgb,var(--c) 14%,#192333),#192333)}.mode.on{border-color:var(--c);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 15%,transparent)}.mode-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.mode-icon{display:grid;place-items:center;width:31px;height:31px;border-radius:9px;background:color-mix(in srgb,var(--c) 15%,transparent);color:var(--c)}.mode-icon svg{width:18px;height:18px}.mode-title{display:flex;align-items:baseline;justify-content:space-between;gap:5px}.mode strong{font-size:16px;font-weight:600;letter-spacing:-.2px}.mode .limit{font-size:18px;color:var(--c);font-weight:600;font-variant-numeric:tabular-nums}.mode small{display:block;color:var(--muted);font-size:10px;margin-top:5px}.key{font-size:10px;color:var(--muted);border:1px solid var(--line);background:#10172355;padding:2px 5px;border-radius:5px}.selected{font-size:9px;font-weight:600;color:var(--c);display:none}.mode.on .selected{display:block}.mode.on .key{display:none}.mode.wait{animation:pulse .7s infinite alternate}.footer{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px}.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:#202e40;border:1px solid #364961;border-radius:9px;padding:9px 12px;font-size:11px;font-weight:550}.btn:hover{background:#2b3d53;border-color:#5a7494}.btn svg{width:14px;height:14px}.btn.primary{background:#b3ddff;color:#13273a;border-color:#b3ddff}.btn.primary:hover{background:#d0eaff}.btn.quiet{background:transparent;color:var(--muted)}.note{font-size:10px;color:var(--muted);line-height:1.5}.footer .note{max-width:190px;text-align:right}
+#script-warn{display:none;border:1px solid #866344;background:#3b2b21;color:#ffd3ab;padding:9px 12px;border-radius:10px;margin-bottom:12px;font-size:11px;align-items:center;justify-content:space-between;gap:8px}#script-warn.show{display:flex}#script-warn button{border:0;background:transparent;color:#ffddbd;text-decoration:underline;font-size:11px;padding:0}
+.tabs{display:flex;gap:5px;background:#0d1420;padding:4px;border:1px solid var(--line);border-radius:10px;margin-bottom:16px}.tab{flex:1;border:0;border-radius:6px;padding:8px;background:transparent;color:var(--muted);font-size:11px}.tab.active{background:#293a50;color:var(--text)}.tab-panel{display:none}.tab-panel.active{display:block}.preview{border-radius:14px;position:relative;overflow:hidden;min-height:140px;display:flex;align-items:center;justify-content:center;background:repeating-radial-gradient(ellipse at 85% 110%,transparent 0 18px,#ac78ff40 19px 20px,transparent 21px 34px),linear-gradient(135deg,#101e37,#30294d);border:1px solid #43536c;margin-bottom:15px}.preview-label{position:absolute;top:12px;left:14px;font-size:9px;letter-spacing:1.4px;color:#c9cce0}.mini-widget{width:390px;padding:12px 15px 13px;border-radius:19px;background:linear-gradient(120deg,#c4dfff38,#162238b0);border:1px solid #d5e7ff75;box-shadow:inset 0 1px #ffffff60,0 9px 26px #0005}.mini-top{display:flex;justify-content:space-between;font-size:10px;color:#edf4fc;margin-bottom:10px}.mini-modes{display:flex;gap:5px}.mini-modes span{flex:1;font-size:10px;text-align:center;padding:8px 2px;border-radius:8px;background:#0a11284d;border:1px solid #ffffff22}.mini-modes span:nth-child(3){background:#b9abff33;border-color:#b9abff88;color:#e1d9ff}.preview .note{position:absolute;bottom:7px;right:12px;font-size:8px;color:#d1d6e5}
+.control-card{padding:14px 16px;background:var(--panel);border:1px solid var(--line);border-radius:12px;margin-bottom:10px}.row{display:flex;align-items:center;justify-content:space-between;gap:16px}.row+.row{border-top:1px solid var(--line);padding-top:13px;margin-top:13px}.row strong{font-size:12px;font-weight:550}.row p{font-size:10px;margin-top:3px}.switch{width:36px;height:21px;border-radius:20px;position:relative;background:#425269;border:0;flex-shrink:0}.switch:after{content:"";position:absolute;left:3px;top:3px;width:15px;height:15px;background:white;border-radius:50%;transition:transform .15s}.switch.on{background:#4784b2}.switch.on:after{transform:translateX(15px)}.segments{display:flex;gap:5px;margin-top:10px}.segment{flex:1;border:1px solid #3e5069;border-radius:8px;background:#101b29;padding:9px 6px;font-size:11px;color:var(--muted)}.segment.active{border-color:var(--ice);background:#28415a;color:var(--ice)}.slider-row{display:flex;gap:15px;align-items:center;margin-top:12px}input[type=range]{accent-color:var(--ice);width:100%;height:5px;cursor:pointer}output{font-size:12px;font-variant-numeric:tabular-nums;color:var(--ice);min-width:32px}input[type=text]{min-width:0;width:100%;border:1px solid #43546d;background:#0f1927;color:var(--text);padding:11px;border-radius:8px;font-size:12px;user-select:text}.path-row{display:flex;gap:8px;margin:12px 0}.connection-illustration{height:90px;display:flex;align-items:center;gap:18px}.connection-illustration .power{width:54px;height:54px}.connection-illustration h2{font-size:17px;margin-bottom:5px}.path-hint{font-size:11px;margin:9px 0}.path-hint.ok{color:var(--jade)}.path-hint.bad{color:var(--peach)}.info-box{padding:12px 14px;border-left:2px solid #5e789a;background:#1d2b3e;margin:15px 0;font-size:11px;color:var(--muted);line-height:1.6}.settings-footer{display:flex;align-items:center;justify-content:space-between;margin-top:12px}.link{border:0;background:none;color:var(--muted);padding:5px 0;font-size:11px}.link:hover{color:var(--text)}
+#toast{display:none;position:fixed;bottom:20px;left:186px;right:24px;z-index:10;border:1px solid #6382a5;background:#243952;color:#edf4fc;border-radius:12px;box-shadow:0 10px 40px #0008;padding:13px 38px 13px 15px;font-size:12px;line-height:1.5;user-select:text;max-height:160px;overflow:auto}#toast.show{display:block}#toast.bad{border-color:#b97b61;background:#422e2a;color:#ffe0ca}#toast button{position:absolute;right:8px;top:8px;border:0;background:none;color:inherit;font-size:18px}
+@keyframes pulse{to{opacity:.6}}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}@media(max-width:650px){.shell{grid-template-columns:125px 1fr}aside{padding:20px 8px}.nav-btn{padding:10px 8px;font-size:11px}main{padding:18px}.hero{padding:12px;gap:12px}.hero h2{font-size:21px}.power{width:50px;height:50px}.mode{padding:11px}.mode strong{font-size:14px}.mini-widget{width:92%}.footer .note{max-width:150px}#toast{left:140px}}
+</style></head>
 <body>
-
-<div id="bar" onmousedown="drag(event)">
-  <div class="brand">
-    <span class="status-dot" id="status-dot"></span>
-    <span class="brand-title">Ryzen Temp</span>
-    <span class="active-pill" id="active-pill">Не выбран</span>
-  </div>
-  <div class="bar-actions">
-    <button class="icon-btn" id="btn-widget" onclick="toggleWidget()" title="Виджет на рабочем столе">
-      <svg viewBox="0 0 16 16">
-        <rect x="2" y="5" width="12" height="6" rx="2"/>
-        <path d="M5 8h.01M8 8h.01M11 8h.01"/>
-      </svg>
-    </button>
-    <button class="icon-btn" id="btn-settings" onclick="openSettings()" title="Настройки">
-      <svg viewBox="0 0 16 16">
-        <circle cx="8" cy="8" r="2.2"/>
-        <path d="M8 1.8v1.4M8 12.8v1.4M2.9 4.9l1.2.7M11.9 10.4l1.2.7M1.8 8h1.4M12.8 8h1.4M2.9 11.1l1.2-.7M11.9 5.6l1.2-.7"/>
-      </svg>
-    </button>
-    <button class="icon-btn" id="btn-min" onclick="send({cmd:'minimize'})" title="Свернуть">
-      <svg viewBox="0 0 16 16"><path d="M3.5 8h9"/></svg>
-    </button>
-    <button class="icon-btn close" id="btn-close" onclick="send({cmd:'closeToTray'})" title="Скрыть в трей">
-      <svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>
-    </button>
-  </div>
+<header id="bar" onmousedown="drag(event)"><div class="brand"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></svg>Ryzen Temp <span class="version">3.0</span></div><div class="bar-actions"><button class="icon-btn" onclick="send({cmd:'minimize'})" aria-label="Свернуть"><svg viewBox="0 0 16 16"><path d="M4 8h8"/></svg></button><button class="icon-btn close" onclick="send({cmd:'closeToTray'})" aria-label="Скрыть в трей"><svg viewBox="0 0 16 16"><path d="m4 4 8 8m0-8-8 8"/></svg></button></div></header>
+<div class="shell"><aside><div class="eyebrow">Управление</div><button id="nav-modes" class="nav-btn active" onclick="navigate('modes')"><svg viewBox="0 0 24 24"><path d="m13 2-9 12h7l-1 8 10-13h-7z"/></svg>Режимы</button><button id="nav-settings" class="nav-btn" onclick="navigate('settings')"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3" fill="#121c29"/><circle cx="15" cy="17" r="3" fill="#121c29"/></svg>Настройки</button><div class="aside-foot"><div class="tiny-line"></div><strong>Твой ритм.<br>Твой Ryzen.</strong>Контроль без лишнего шума.</div></aside>
+<main>
+<section id="modes-page" class="page active"><div class="heading"><div><div class="eyebrow">Панель управления</div><h1>Выбери свой ритм</h1><p>От тишины до полной отдачи.</p></div><span class="chip" id="connection-chip"><i></i><span>Подключено</span></span></div>
+<div id="script-warn" role="status"><span>Не найден скрипт RyzenAdj</span><button onclick="navigate('settings');selectTab('connection')">Подключить →</button></div>
+<div class="hero" id="hero"><div class="power"><svg viewBox="0 0 24 24"><path d="M12 3v9M6.3 5.7a8 8 0 1 0 11.4 0"/></svg></div><div><div class="eyebrow" id="active-label">Текущий режим</div><h2 id="active-name">Не определён</h2><p id="active-desc">Выбери режим ниже. Текущий план питания пока не распознан.</p></div></div>
+<div class="section-label"><h2>Режимы питания</h2><span>Переключение одним нажатием</span></div><div id="grid"></div>
+<div class="footer"><button class="btn quiet" id="restore" onclick="apply('R')"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/></svg>Прежний план <span class="key">R</span></button><div class="note">°C — лимиты профилей,<br>не текущая температура процессора</div></div>
+</section>
+<section id="settings-page" class="page"><div class="heading"><div><div class="eyebrow">Сделай по-своему</div><h1>Настройки</h1><p>Стекло, которое вписывается в твой рабочий стол.</p></div></div>
+<div class="tabs" role="tablist" aria-label="Раздел настроек"><button id="tab-appearance" class="tab active" role="tab" aria-selected="true" onclick="selectTab('appearance')">Виджет и внешний вид</button><button id="tab-connection" class="tab" role="tab" aria-selected="false" onclick="selectTab('connection')">Подключение RyzenAdj</button></div>
+<div id="appearance-panel" class="tab-panel active">
+<div class="preview"><span class="preview-label">ПРЕДПРОСМОТР СТЕКЛА</span><div class="mini-widget" id="mini-widget"><div class="mini-top"><span>⠿ &nbsp; Ryzen Temp</span><span>Баланс · 75°</span></div><div class="mini-modes"><span>Автономный</span><span>Тихий</span><span>Баланс</span><span>Мощный</span></div></div><span class="note">Образец оформления · не показания ПК</span></div>
+<div class="control-card"><div class="row"><div><strong>Виджет на рабочем столе</strong><p>Над обоями и иконками, но всегда под окнами.</p></div><button id="sw-widget" class="switch on" role="switch" aria-label="Виджет на рабочем столе" aria-checked="true" onclick="send({cmd:'setWidgetEnabled',enabled:!state.widgetEnabled})"></button></div></div>
+<div class="control-card"><strong>Характер стекла</strong><div class="segments" aria-label="Материал стекла"><button class="segment" data-glass="crystal" onclick="appearance({widgetMaterial:'crystal'})">Кристалл</button><button class="segment" data-glass="frost" onclick="appearance({widgetMaterial:'frost'})">Матовое</button><button class="segment" data-glass="smoke" onclick="appearance({widgetMaterial:'smoke'})">Дымчатое</button></div></div>
+<div class="control-card"><div class="row"><div><strong>Плотность стекла</strong><p>Меньше — обои виднее. Текст остаётся чётким.</p></div><output id="opacity-value">62%</output></div><div class="slider-row"><input id="opacity" type="range" min="25" max="90" step="1" aria-label="Плотность стекла" oninput="previewOpacity(this.value)" onchange="appearance({widgetOpacity:+this.value})"></div></div>
+<div class="settings-footer"><button class="btn quiet" onclick="send({cmd:'resetWidgetPos'})">Вернуть виджет в угол</button><span class="note" id="appearance-status" role="status">Изменения сохраняются сразу</span></div>
 </div>
-
-<div id="main-view">
-  <div id="script-warn">
-    <span>Скрипт не найден по указанному пути</span>
-    <button onclick="openSettings()">Указать папку</button>
-  </div>
-
-  <div id="grid"></div>
-
-  <button id="restore" onclick="apply('R')">
-    <svg viewBox="0 0 16 16">
-      <path d="M3.2 8a4.8 4.8 0 1 1 1.5 3.5"/>
-      <path d="M3.2 4.6V8h3.4"/>
-    </svg>
-    <span>Вернуть прежний план</span>
-    <span class="kbd">R</span>
-  </button>
-</div>
-
-<div id="settings-view">
-  <div class="set-head">
-    <span class="set-title">Настройки</span>
-    <button class="back-btn" onclick="closeSettings()">Готово</button>
-  </div>
-
-  <div class="field">
-    <label for="inp-path">Папка RyzenAdj</label>
-    <div class="path-row">
-      <input id="inp-path" type="text" spellcheck="false" placeholder="D:\App\RyzenAdj">
-      <button class="btn-sec" onclick="send({cmd:'browseFolder'})">Обзор…</button>
-    </div>
-    <div class="path-hint" id="path-hint">Проверка пути…</div>
-  </div>
-
-  <div class="toggle-list">
-    <div class="toggle-row">
-      <div>
-        <div class="t-title">Виджет на рабочем столе</div>
-        <div class="t-sub">Плавающая панель с 4 кнопками</div>
-      </div>
-      <button class="switch" id="sw-widget" onclick="toggleWidget()"></button>
-    </div>
-    <div class="toggle-row">
-      <div>
-        <div class="t-title">Поверх всех окон</div>
-        <div class="t-sub">Закрепить виджет над другими окнами</div>
-      </div>
-      <button class="switch" id="sw-topmost" onclick="toggleTopMost()"></button>
-    </div>
-  </div>
-
-  <div style="display:flex;gap:8px">
-    <button class="btn-sec" onclick="send({cmd:'resetWidgetPos'})">Сбросить позицию виджета</button>
-  </div>
-
-  <div class="set-actions">
-    <button class="btn-danger-link" onclick="send({cmd:'exitApp'})">Выйти из программы</button>
-    <button class="btn-primary" onclick="saveSettings()">Сохранить путь</button>
-  </div>
-</div>
-
-<div id="toast"></div>
-
+<div id="connection-panel" class="tab-panel"><div class="control-card"><div class="connection-illustration"><div class="power"><svg viewBox="0 0 24 24"><path d="M8 3v5m8-5v5M6 8h12v4a6 6 0 0 1-12 0zm6 10v4"/></svg></div><div><h2>Движок RyzenAdj</h2><p>Подключи скрипт, который управляет профилями.</p></div></div><label for="inp-path">Папка RyzenAdj</label><div class="path-row"><input id="inp-path" type="text" spellcheck="false" placeholder="D:\App\RyzenAdj"><button class="btn" onclick="send({cmd:'browseFolder'})">Обзор…</button></div><div class="path-hint" id="path-hint" role="status"></div><div class="info-box">В папке должен быть файл<br><strong>Ryzen Control Classic\Ryzen Temp Menu.ps1</strong><br>Можно выбрать и саму папку Ryzen Control Classic.</div><button class="btn primary" onclick="savePath()">Сохранить и проверить путь</button></div><div class="info-box">Программа запускает твой PowerShell-скрипт с правами администратора. Если он не ответит за 60 секунд, процесс будет остановлен. Температурные датчики приложение не читает.</div><div class="settings-footer"><span class="note">Закрытие окна скрывает программу в трей.</span><button class="link" onclick="send({cmd:'exitApp'})">Выйти из программы</button></div></div>
+</section>
+</main></div><div id="toast" role="alert"><span id="toast-text"></span><button onclick="document.getElementById('toast').className=''" aria-label="Закрыть уведомление">×</button></div>
 <script>
 "use strict";
-
-const MODES = [
-  {k:'0', name:'Автономный', note:'Батарея', color:'#34c759'},
-  {k:'1', name:'Тихий',      note:'60°',     color:'#5ac8fa'},
-  {k:'2', name:'Баланс',     note:'75°',     color:'#a78bfa'},
-  {k:'3', name:'Мощный',     note:'95°',     color:'#fb923c'}
+const MODES=[
+{k:'0',name:'Автономный',limit:'Батарея',desc:'Больше времени вдали от розетки',detail:'Экономия заряда для работы без питания от сети.',color:'#66ddb5',icon:'M7 7h11v10H3V7h4m11 3h3v4h-3M6 12h8'},
+{k:'1',name:'Тихий',limit:'60°C',desc:'Спокойная работа без лишнего шума',detail:'Низкий термолимит для спокойных повседневных задач.',color:'#80caff',icon:'M19 15A8 8 0 0 1 9 5a8 8 0 1 0 10 10Z'},
+{k:'2',name:'Баланс',limit:'75°C',desc:'Комфорт для задач на каждый день',detail:'Середина между производительностью и нагревом.',color:'#b9abff',icon:'M12 3v18M4 7h16M6 7l-4 8h8L6 7Zm12 0-4 8h8l-4-8ZM8 21h8'},
+{k:'3',name:'Мощный',limit:'95°C',desc:'Больше свободы для тяжёлых задач',detail:'Высокий термолимит для требовательных задач.',color:'#ffbd85',icon:'m13 2-9 12h7l-1 8L21 9h-8z'}
 ];
-
-let state = {
-  activeKey: null,
-  busy: false,
-  busyKey: null,
-  widgetEnabled: true,
-  widgetTopMost: false,
-  ryzenAdjPath: 'D:\\App\\RyzenAdj',
-  scriptExists: true
-};
-
-const grid = document.getElementById('grid');
-MODES.forEach(m => {
-  const el = document.createElement('div');
-  el.className = 'mode';
-  el.dataset.k = m.k;
-  el.innerHTML =
-    '<div class="top">' +
-      '<span class="key-badge">' + m.k + '</span>' +
-      '<span class="check"><svg viewBox="0 0 16 16"><path d="M3.2 8.4l3.1 3.1L12.8 4.8"/></svg></span>' +
-    '</div>' +
-    '<div>' +
-      '<div class="name">' + m.name + '</div>' +
-      '<div class="note">' + m.note + '</div>' +
-    '</div>' +
-    '<div class="spin"><i></i></div>';
-  el.onclick = () => apply(m.k);
-  grid.appendChild(el);
-});
-
-const card = k => grid.querySelector('.mode[data-k="' + k + '"]');
-
-function render() {
-  MODES.forEach(m => {
-    const el = card(m.k);
-    el.classList.toggle('on', m.k === state.activeKey);
-    el.classList.toggle('off', state.busy && state.busyKey !== m.k);
-    el.classList.toggle('wait', state.busy && state.busyKey === m.k);
-  });
-
-  document.getElementById('restore').disabled = state.busy;
-
-  const dot = document.getElementById('status-dot');
-  const pill = document.getElementById('active-pill');
-  const activeMode = MODES.find(m => m.k === state.activeKey);
-  if (state.busy) {
-    dot.style.background = '#facc15';
-    dot.style.boxShadow = '0 0 8px rgba(250,204,21,.5)';
-    pill.textContent = 'Переключение…';
-    pill.style.color = '#fde047';
-  } else if (activeMode) {
-    dot.style.background = activeMode.color;
-    dot.style.boxShadow = '0 0 8px ' + activeMode.color + '80';
-    pill.textContent = activeMode.name;
-    pill.style.color = '#f4f4f6';
-  } else {
-    dot.style.background = '#5c5c66';
-    dot.style.boxShadow = 'none';
-    pill.textContent = 'Не выбран';
-    pill.style.color = '#8e8e98';
-  }
-
-  document.getElementById('btn-widget').classList.toggle('on', !!state.widgetEnabled);
-  document.getElementById('sw-widget').classList.toggle('on', !!state.widgetEnabled);
-  document.getElementById('sw-topmost').classList.toggle('on', !!state.widgetTopMost);
-
-  document.getElementById('script-warn').classList.toggle('show', !state.scriptExists);
-
-  const hint = document.getElementById('path-hint');
-  if (state.scriptExists) {
-    hint.textContent = 'Скрипт Ryzen Temp Menu.ps1 найден';
-    hint.className = 'path-hint ok';
-  } else {
-    hint.textContent = 'Не найден Ryzen Control Classic\\Ryzen Temp Menu.ps1';
-    hint.className = 'path-hint bad';
-  }
+let state={activeKey:null,busy:false,busyKey:null,widgetEnabled:true,widgetOpacity:62,widgetMaterial:'crystal',ryzenAdjPath:'D:\\App\\RyzenAdj',scriptExists:false};
+const $=id=>document.getElementById(id);
+MODES.forEach(m=>{const b=document.createElement('button');b.className='mode';b.dataset.k=m.k;b.style.setProperty('--c',m.color);b.setAttribute('aria-pressed','false');b.innerHTML=`<div class="mode-top"><span class="mode-icon"><svg viewBox="0 0 24 24"><path d="${m.icon}"/></svg></span><span class="selected">✓ АКТИВЕН</span><span class="key">${m.k}</span></div><div class="mode-title"><strong>${m.name}</strong><span class="limit">${m.limit}</span></div><small>${m.desc}</small>`;b.onclick=()=>apply(m.k);$('grid').appendChild(b)});
+function send(o){if(window.chrome?.webview)window.chrome.webview.postMessage(JSON.stringify(o))}
+function drag(e){if(e.button===0&&!e.target.closest('button'))send({cmd:'dragStart'})}
+function navigate(page){for(const p of ['modes','settings']){$(p+'-page').classList.toggle('active',p===page);$('nav-'+p).classList.toggle('active',p===page)}}
+function selectTab(tab){for(const t of ['appearance','connection']){$(t+'-panel').classList.toggle('active',tab===t);$('tab-'+t).classList.toggle('active',tab===t);$('tab-'+t).setAttribute('aria-selected',tab===t?'true':'false')}}
+function apply(k){if(!state.busy)send({cmd:'applyProfile',key:k})}
+function appearance(patch){send({cmd:'setAppearance',...patch})}
+function previewOpacity(value){$('opacity-value').textContent=value+'%';const palettes={crystal:['196,223,255','22,34,56'],frost:['180,201,225','45,60,83'],smoke:['115,132,163','12,19,33']};const p=palettes[state.widgetMaterial]||palettes.crystal;const alpha=value/100;$('mini-widget').style.background=`linear-gradient(120deg,rgba(${p[0]},${alpha*.65}),rgba(${p[1]},${alpha}))`}
+function savePath(){const path=$('inp-path').value.trim();if(!path){toast('Укажи папку RyzenAdj.',true);return}send({cmd:'setRyzenAdjPath',path})}
+function render(){
+ const active=MODES.find(m=>m.k===state.activeKey);$('active-name').textContent=state.busy?'Переключаем…':active?.name||'Не определён';$('active-label').textContent=state.busy?'Применение профиля':'Текущий режим';$('active-desc').textContent=state.busy?'Ждём ответ PowerShell. Обычно это занимает несколько секунд.':active?.detail||'Выбери режим ниже. Текущий план питания пока не распознан.';$('hero').classList.toggle('busy',state.busy);
+ document.querySelectorAll('.mode').forEach(b=>{const on=b.dataset.k===state.activeKey;b.classList.toggle('on',on);b.classList.toggle('wait',state.busy&&b.dataset.k===state.busyKey);b.disabled=state.busy;b.setAttribute('aria-pressed',on?'true':'false')});$('restore').disabled=state.busy;$('sw-widget').classList.toggle('on',state.widgetEnabled);$('sw-widget').setAttribute('aria-checked',state.widgetEnabled?'true':'false');
+ $('script-warn').classList.toggle('show',!state.scriptExists);$('connection-chip').classList.toggle('bad',!state.scriptExists);$('connection-chip').lastElementChild.textContent=state.scriptExists?'Подключено':'Нужна настройка';$('path-hint').textContent=state.scriptExists?'✓ Скрипт найден':'Не найден Ryzen Control Classic\\Ryzen Temp Menu.ps1';$('path-hint').className='path-hint '+(state.scriptExists?'ok':'bad');
+ if(document.activeElement!==$('inp-path'))$('inp-path').value=state.ryzenAdjPath;if(document.activeElement!==$('opacity'))$('opacity').value=state.widgetOpacity;previewOpacity($('opacity').value);document.querySelectorAll('[data-glass]').forEach(b=>{const on=b.dataset.glass===state.widgetMaterial;b.classList.toggle('active',on);b.setAttribute('aria-pressed',on?'true':'false')});
 }
-
-function send(o) {
-  if (window.chrome && window.chrome.webview)
-    window.chrome.webview.postMessage(JSON.stringify(o));
-}
-function drag(e) {
-  if (e.target.closest('.bar-actions')) return;
-  send({cmd:'dragStart'});
-}
-function apply(k) {
-  if (state.busy) return;
-  send({cmd:'applyProfile', key:k});
-}
-function toggleWidget() {
-  send({cmd:'setWidgetEnabled', enabled:!state.widgetEnabled});
-}
-function toggleTopMost() {
-  send({cmd:'setWidgetTopMost', topMost:!state.widgetTopMost});
-}
-function openSettings() {
-  document.getElementById('inp-path').value = state.ryzenAdjPath || '';
-  document.getElementById('settings-view').classList.add('open');
-}
-function closeSettings() {
-  document.getElementById('settings-view').classList.remove('open');
-}
-function saveSettings() {
-  const path = document.getElementById('inp-path').value.trim();
-  send({cmd:'setRyzenAdjPath', path});
-  toast('Настройки сохранены', false);
-}
-
-let tt = null;
-function toast(msg, bad) {
-  const el = document.getElementById('toast');
-  el.textContent = msg;
-  el.className = bad ? 'bad show' : 'show';
-  clearTimeout(tt);
-  tt = setTimeout(() => el.classList.remove('show'), 3600);
-}
-
-window.__host = function (m) {
-  if (m.type === 'state') {
-    state.activeKey = m.activeKey ?? null;
-    state.busy = !!m.busy;
-    state.busyKey = m.busyKey ?? null;
-    state.widgetEnabled = !!m.widgetEnabled;
-    state.widgetTopMost = !!m.widgetTopMost;
-    state.ryzenAdjPath = m.ryzenAdjPath || state.ryzenAdjPath;
-    state.scriptExists = m.scriptExists !== false;
-    if (document.activeElement !== document.getElementById('inp-path')) {
-      document.getElementById('inp-path').value = state.ryzenAdjPath;
-    }
-    render();
-  } else if (m.type === 'folderPicked') {
-    document.getElementById('inp-path').value = m.path || '';
-    state.ryzenAdjPath = m.path || state.ryzenAdjPath;
-    state.scriptExists = !!m.scriptExists;
-    render();
-  } else if (m.type === 'toast') {
-    toast(m.detail || '', !!m.bad);
-  }
-};
-
-window.addEventListener('keydown', e => {
-  const settingsOpen = document.getElementById('settings-view').classList.contains('open');
-  if (e.key === 'Escape') {
-    if (settingsOpen) closeSettings();
-    else send({cmd:'closeToTray'});
-    return;
-  }
-  if (settingsOpen || state.busy) return;
-  if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
-
-  if (['0','1','2','3'].includes(e.key)) apply(e.key);
-  else if (e.key === 'r' || e.key === 'R' || e.key === 'к' || e.key === 'К') apply('R');
-});
-
-render();
-send({cmd:'ready'});
-</script>
-</body>
-</html>
+let toastTimer;function toast(text,bad){$('toast-text').textContent=text;$('toast').className=bad?'show bad':'show';clearTimeout(toastTimer);if(!bad)toastTimer=setTimeout(()=>$('toast').className='',5000)}
+window.__host=m=>{if(m.type==='state'){Object.assign(state,m);render()}else if(m.type==='folderPicked'){$('inp-path').value=m.path;state.ryzenAdjPath=m.path;state.scriptExists=m.scriptExists;render()}else if(m.type==='toast')toast(m.detail,m.bad)};
+window.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('settings-page').classList.contains('active'))navigate('modes');else send({cmd:'closeToTray'});return}if($('settings-page').classList.contains('active')||/INPUT|BUTTON|SELECT/.test(document.activeElement?.tagName)||e.ctrlKey||e.altKey||e.metaKey)return;if(['0','1','2','3'].includes(e.key))apply(e.key);else if(['r','R','к','К'].includes(e.key))apply('R')});
+render();send({cmd:'ready'});
+</script></body></html>

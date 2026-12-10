@@ -78,7 +78,7 @@ sealed class TrayApplicationContext : ApplicationContext
         _controller.RestoreActiveProfile();
 
         _mainWindow = new GlassWindow(_controller, ResetWidgetPosition, ExitApplication);
-        _widgetForm = new DesktopWidgetForm(_controller, ShowMainWindow, ExitApplication);
+        _widgetForm = new DesktopWidgetForm(_controller, () => { ShowMainWindow(); _mainWindow.OpenAppearance(); }, ExitApplication);
         _trayManager = new TrayManager(_controller, ShowMainWindow, ExitApplication);
 
         _ = _mainWindow.Handle;

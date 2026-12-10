@@ -1,37 +1,22 @@
-using System;
-using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.Runtime.InteropServices;
-using System.Windows.Forms;
 using Timer = System.Windows.Forms.Timer;
 
 namespace RyzenTempGlass;
 
 sealed class DesktopWidgetForm : Form
 {
-    const int WidgetWidth = 384;
-    const int WidgetHeight = 46;
-    const int GripWidth = 20;
-    const int ButtonGap = 5;
-    const int RightPadding = 7;
-    const int ButtonTop = 7;
-    const int ButtonHeight = 32;
-    const int CornerRadius = 14;
-    const int WS_EX_TOOLWINDOW = 0x00000080;
-
     readonly RyzenController _controller;
     readonly Action _openMainWindow;
-    readonly Action _exitApp;
-    readonly Timer _spinTimer;
-    readonly ContextMenuStrip _rightClickMenu;
-
-    int _hoverIndex = -1;
-    int _downButtonIndex = -1;
+    readonly ContextMenuStrip _menu;
+    readonly Timer _timer;
+    Point _screenPosition, _mouseDown, _dragOrigin;
+    int _hover = -1, _pressed = -1;
     bool _dragging;
-    Point _mouseDownScreen;
-    Point _mouseDownFormPos;
-    float _spinAngle;
+    float _angle;
+    const int WidgetWidth = 432, WidgetHeight = 112;
 
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public bool AllowRealClose { get; set; }
@@ -40,125 +25,98 @@ sealed class DesktopWidgetForm : Form
     {
         _controller = controller;
         _openMainWindow = openMainWindow;
-        _exitApp = exitApp;
-
-        Text = "Ryzen Temp Виджет";
-        ClientSize = new Size(WidgetWidth, WidgetHeight);
-        MinimumSize = MaximumSize = ClientSize;
+        Text = "Ryzen Temp — Виджет рабочего стола";
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
+        ClientSize = new Size(WidgetWidth, WidgetHeight);
+        AutoScaleMode = AutoScaleMode.None;
         ShowInTaskbar = false;
-        DoubleBuffered = true;
-        BackColor = Color.FromArgb(20, 20, 23);
-        TopMost = _controller.Settings.WidgetTopMost;
-
-        _spinTimer = new Timer { Interval = 45 };
-        _spinTimer.Tick += (_, _) =>
+        _screenPosition = controller.Settings.GetSafeWidgetLocation(Size);
+        _menu = new ContextMenuStrip
         {
-            _spinAngle = (_spinAngle + 22f) % 360f;
-            Invalidate();
+            Renderer = new DarkMenuRenderer(), ShowImageMargin = false,
+            Font = new Font("Segoe UI", 10), Padding = new Padding(6)
         };
-
-        _rightClickMenu = BuildRightMenu();
-
-        _controller.StateChanged += OnControllerStateChanged;
-        _controller.SettingsChanged += OnControllerSettingsChanged;
-
-        Load += (_, _) =>
+        _menu.Items.Add("Настроить внешний вид…", null, (_, _) => _openMainWindow());
+        _menu.Items.Add("Вернуть прежний план", null, (_, _) => _ = _controller.ApplyProfileAsync("R"));
+        _menu.Items.Add(new ToolStripSeparator());
+        _menu.Items.Add("Скрыть виджет", null, (_, _) => _controller.UpdateSettings(s => s.WidgetEnabled = false));
+        _menu.Items.Add("Выход", null, (_, _) => exitApp());
+        _controller.StateChanged += RefreshGlass;
+        _controller.SettingsChanged += SyncSettings;
+        _timer = new Timer { Interval = 500 };
+        _timer.Tick += (_, _) =>
         {
-            Location = _controller.Settings.GetSafeWidgetLocation(Size);
-            ApplyRoundedWindow();
+            if (!controller.Settings.WidgetEnabled) return;
+            if (!Visible) Show();
+            else if (!DesktopHost.Attach(Handle)) Hide();
+            if (controller.IsBusy) { _angle += 45; RefreshGlass(); }
         };
+        _timer.Start();
     }
 
+    protected override bool ShowWithoutActivation => true;
     protected override CreateParams CreateParams
     {
         get
         {
             var cp = base.CreateParams;
-            cp.ExStyle |= WS_EX_TOOLWINDOW;
+            cp.ExStyle |= 0x00080000 | 0x00000080 | 0x08000000; // LAYERED | TOOLWINDOW | NOACTIVATE
             return cp;
         }
     }
 
-    ContextMenuStrip BuildRightMenu()
+    protected override void SetVisibleCore(bool value)
     {
-        var menu = new ContextMenuStrip { Renderer = new DarkMenuRenderer(), ShowImageMargin = false };
-        menu.Items.Add("Открыть окно", null, (_, _) => _openMainWindow());
-        menu.Items.Add("Скрыть виджет", null, (_, _) =>
-            _controller.UpdateSettings(s => s.WidgetEnabled = false));
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Выход", null, (_, _) => _exitApp());
-        return menu;
+        if (value)
+        {
+            _ = Handle;
+            if (!DesktopHost.Attach(Handle)) { base.SetVisibleCore(false); return; }
+            SetDesktopPosition(_screenPosition);
+        }
+        base.SetVisibleCore(value);
+        if (value) RefreshGlass();
     }
 
-    public void SyncPositionFromSettings()
+    internal Point DesktopScreenPosition => _screenPosition;
+    internal void ShowMenuForCapture(Point position) => _menu.Show(position);
+
+    void SetDesktopPosition(Point screen)
     {
-        Location = _controller.Settings.GetSafeWidgetLocation(Size);
+        _screenPosition = screen;
+        var client = screen;
+        var parent = DesktopHost.GetParent(Handle);
+        if (parent != IntPtr.Zero) DesktopHost.ScreenToClient(parent, ref client);
+        DesktopHost.SetWindowPos(Handle, IntPtr.Zero, client.X, client.Y, Width, Height, 0x0010);
     }
 
-    void OnControllerSettingsChanged()
+    public void SyncPositionFromSettings() => SetDesktopPosition(_controller.Settings.GetSafeWidgetLocation(Size));
+
+    void SyncSettings()
     {
         if (IsDisposed) return;
-        TopMost = _controller.Settings.WidgetTopMost;
         if (_controller.Settings.WidgetEnabled)
         {
-            if (!Visible)
-            {
-                Location = _controller.Settings.GetSafeWidgetLocation(Size);
-                Show();
-                ApplyRoundedWindow();
-            }
+            if (!Visible) Show();
         }
-        else
-        {
-            if (Visible) Hide();
-        }
-        Invalidate();
+        else Hide();
+        RefreshGlass();
     }
 
-    void OnControllerStateChanged()
+    Rectangle ButtonRect(int i) => new(15 + i * 102, 52, 96, 43);
+    int HitButton(Point point)
     {
-        if (IsDisposed) return;
-        if (_controller.IsBusy)
-        {
-            if (!_spinTimer.Enabled) _spinTimer.Start();
-        }
-        else
-        {
-            if (_spinTimer.Enabled) _spinTimer.Stop();
-        }
-        Invalidate();
-    }
-
-    Rectangle GetButtonRect(int index)
-    {
-        int totalWidth = Width - GripWidth - RightPadding;
-        int btnWidth = (totalWidth - ButtonGap * 3) / 4;
-        int x = GripWidth + index * (btnWidth + ButtonGap);
-        return new Rectangle(x, ButtonTop, btnWidth, ButtonHeight);
-    }
-
-    int HitTestButton(Point pt)
-    {
-        for (int i = 0; i < RyzenController.Profiles.Count; i++)
-        {
-            if (GetButtonRect(i).Contains(pt))
-                return i;
-        }
+        for (int i = 0; i < 4; i++) if (ButtonRect(i).Contains(point)) return i;
         return -1;
     }
 
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
-        if (e.Button == MouseButtons.Left)
-        {
-            _mouseDownScreen = Control.MousePosition;
-            _mouseDownFormPos = Location;
-            _downButtonIndex = HitTestButton(e.Location);
-            _dragging = false;
-        }
+        if (e.Button != MouseButtons.Left) return;
+        Capture = true;
+        _mouseDown = MousePosition; _dragOrigin = _screenPosition;
+        _pressed = HitButton(e.Location); _dragging = false;
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
@@ -166,205 +124,135 @@ sealed class DesktopWidgetForm : Form
         base.OnMouseMove(e);
         if (e.Button == MouseButtons.Left)
         {
-            var cur = Control.MousePosition;
-            int dx = cur.X - _mouseDownScreen.X;
-            int dy = cur.Y - _mouseDownScreen.Y;
-            if (!_dragging && (Math.Abs(dx) > 5 || Math.Abs(dy) > 5))
-                _dragging = true;
-
-            if (_dragging)
-                Location = new Point(_mouseDownFormPos.X + dx, _mouseDownFormPos.Y + dy);
-            return;
+            var delta = new Size(MousePosition.X - _mouseDown.X, MousePosition.Y - _mouseDown.Y);
+            if (Math.Abs(delta.Width) > 5 || Math.Abs(delta.Height) > 5) _dragging = true;
+            if (_dragging) SetDesktopPosition(_dragOrigin + delta);
         }
-
-        int hover = HitTestButton(e.Location);
-        if (hover != _hoverIndex)
-        {
-            _hoverIndex = hover;
-            Invalidate();
-        }
+        else { _hover = HitButton(e.Location); RefreshGlass(); }
     }
 
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
-        if (e.Button == MouseButtons.Left)
+        Capture = false;
+        if (e.Button == MouseButtons.Right) { _menu.Show(MousePosition); return; }
+        if (e.Button != MouseButtons.Left) return;
+        if (_dragging)
         {
-            if (_dragging)
-            {
-                _controller.UpdateSettings(s =>
-                {
-                    s.WidgetX = Location.X;
-                    s.WidgetY = Location.Y;
-                });
-            }
-            else if (_downButtonIndex >= 0 && !_controller.IsBusy)
-            {
-                var key = RyzenController.Profiles[_downButtonIndex].Key;
-                _ = _controller.ApplyProfileAsync(key);
-            }
-            _dragging = false;
-            _downButtonIndex = -1;
+            // Clamp after dragging so unplugged displays cannot strand the widget.
+            _controller.UpdateSettings(s => { s.WidgetX = _screenPosition.X; s.WidgetY = _screenPosition.Y; });
+            SyncPositionFromSettings();
         }
-        else if (e.Button == MouseButtons.Right)
-        {
-            _rightClickMenu.Show(this, e.Location);
-        }
+        else if (_pressed >= 0 && _pressed == HitButton(e.Location) && !_controller.IsBusy)
+            _ = _controller.ApplyProfileAsync(RyzenController.Profiles[_pressed].Key);
+        else if (e.Location.X > Width - 36 && e.Location.Y < 43) _openMainWindow();
+        _pressed = -1; _dragging = false;
     }
 
-    protected override void OnMouseLeave(EventArgs e)
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _hover = -1; RefreshGlass(); }
+
+    void RefreshGlass()
     {
-        base.OnMouseLeave(e);
-        if (_hoverIndex != -1)
+        if (!IsHandleCreated || !Visible || IsDisposed) return;
+        using var bitmap = new Bitmap(Width, Height, PixelFormat.Format32bppPArgb);
+        using (var g = Graphics.FromImage(bitmap))
         {
-            _hoverIndex = -1;
-            Invalidate();
-        }
-    }
-
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-
-        // Outer border
-        using (var borderPen = new Pen(Color.FromArgb(44, 44, 50), 1f))
-        using (var outerPath = CreateRoundedRect(new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f), 11f))
-        {
-            g.DrawPath(borderPen, outerPath);
-        }
-
-        // Subtle drag grip dots on the left
-        using (var gripBrush = new SolidBrush(Color.FromArgb(72, 255, 255, 255)))
-        {
-            for (int row = 0; row < 3; row++)
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+            var s = _controller.Settings;
+            int alpha = (int)(255 * s.WidgetOpacity / 100.0);
+            Color tint = s.WidgetMaterial switch
             {
-                for (int col = 0; col < 2; col++)
+                "frost" => Color.FromArgb(70, 89, 117),
+                "smoke" => Color.FromArgb(17, 25, 41),
+                _ => Color.FromArgb(36, 55, 79)
+            };
+            using var path = Rounded(new RectangleF(2, 2, Width - 5, Height - 5), 23);
+            using var fill = new LinearGradientBrush(new Rectangle(0, 0, Width, Height),
+                Color.FromArgb(Math.Min(240, alpha + 32), tint), Color.FromArgb(alpha, 14, 24, 43), 65);
+            g.FillPath(fill, path);
+            // The specular rim is independent of background opacity.
+            using var rim = new LinearGradientBrush(new Rectangle(0, 0, Width, Height),
+                Color.FromArgb(185, 220, 238, 255), Color.FromArgb(45, 145, 173, 210), 90);
+            using var rimPen = new Pen(rim, 1.2f);
+            g.DrawPath(rimPen, path);
+            using var highlight = new Pen(Color.FromArgb(s.WidgetMaterial == "crystal" ? 80 : 35, 255, 255, 255));
+            g.DrawLine(highlight, 25, 5, Width - 30, 5);
+            using var titleFont = new Font("Segoe UI", 9, FontStyle.Bold);
+            using var smallFont = new Font("Segoe UI", 8);
+            using var white = new SolidBrush(Color.FromArgb(244, 248, 255));
+            using var muted = new SolidBrush(Color.FromArgb(203, 218, 237));
+            g.DrawString("⠿", titleFont, muted, 13, 16);
+            g.DrawString("Ryzen Temp", titleFont, white, 32, 16);
+            var active = RyzenController.FindProfile(_controller.ActiveProfile);
+            string status = _controller.IsBusy ? "Переключаем…" : active == null ? "Режим не определён" : $"{active.Name} · {active.Note}";
+            g.DrawString(status, smallFont, muted, 174, 18);
+            g.DrawString("⋯", titleFont, white, Width - 31, 13);
+            for (int i = 0; i < 4; i++)
+            {
+                var p = RyzenController.Profiles[i]; var r = ButtonRect(i);
+                bool selected = _controller.ActiveProfile == p.Key;
+                using var card = Rounded(r, 10);
+                using var cardFill = new SolidBrush(selected ? Color.FromArgb(65, p.Accent) :
+                    Color.FromArgb(_hover == i ? 90 : 45, 9, 18, 34));
+                using var cardPen = new Pen(selected ? Color.FromArgb(205, p.Accent) : Color.FromArgb(48, 220, 235, 255));
+                g.FillPath(cardFill, card); g.DrawPath(cardPen, card);
+                using var accent = new SolidBrush(p.Accent);
+                g.FillEllipse(accent, r.X + 9, r.Y + 10, 4, 4);
+                g.DrawString(p.Note, smallFont, selected ? accent : muted, r.X + 20, r.Y + 4);
+                using var buttonFont = new Font("Segoe UI", 8.1f, selected ? FontStyle.Bold : FontStyle.Regular);
+                g.DrawString(p.Name, buttonFont, white, new RectangleF(r.X + 3, r.Y + 23, r.Width - 6, 18),
+                    new StringFormat { Alignment = StringAlignment.Center });
+                if (_controller.IsBusy && _controller.BusyKey == p.Key)
                 {
-                    g.FillEllipse(gripBrush, 7 + col * 5, 16 + row * 5, 2.5f, 2.5f);
+                    using var pen = new Pen(p.Accent, 2);
+                    g.DrawArc(pen, r.Right - 18, r.Y + 6, 9, 9, _angle, 240);
                 }
             }
         }
-
-        using var font = new Font("Segoe UI", 8.8f, FontStyle.Bold, GraphicsUnit.Point);
-        using var sf = new StringFormat
-        {
-            Alignment = StringAlignment.Center,
-            LineAlignment = StringAlignment.Center
-        };
-
-        for (int i = 0; i < RyzenController.Profiles.Count; i++)
-        {
-            var profile = RyzenController.Profiles[i];
-            var rect = GetButtonRect(i);
-            bool isActive = _controller.ActiveProfile == profile.Key;
-            bool isBusyThis = _controller.IsBusy && _controller.BusyKey == profile.Key;
-            bool isHover = _hoverIndex == i && !_controller.IsBusy;
-
-            Color fillColor = isActive
-                ? Color.FromArgb(40, profile.Accent)
-                : isHover
-                    ? Color.FromArgb(38, 38, 44)
-                    : Color.FromArgb(28, 28, 32);
-
-            Color strokeColor = isActive
-                ? Color.FromArgb(145, profile.Accent)
-                : isHover
-                    ? Color.FromArgb(66, 66, 74)
-                    : Color.FromArgb(42, 42, 48);
-
-            using (var path = CreateRoundedRect(rect, 8f))
-            using (var fill = new SolidBrush(fillColor))
-            using (var pen = new Pen(strokeColor, 1f))
-            {
-                g.FillPath(fill, path);
-                g.DrawPath(pen, path);
-            }
-
-            if (isBusyThis)
-            {
-                var cx = rect.X + rect.Width / 2f;
-                var cy = rect.Y + rect.Height / 2f;
-                using var spinPen = new Pen(profile.Accent, 2f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-                g.DrawArc(spinPen, cx - 6f, cy - 6f, 12f, 12f, _spinAngle, 260f);
-                continue;
-            }
-
-            // Status dot + label
-            var dotSize = 5.5f;
-            var dotRect = new RectangleF(rect.X + 8f, rect.Y + (rect.Height - dotSize) / 2f, dotSize, dotSize);
-            Color dotColor = isActive ? profile.Accent : Color.FromArgb(80, 80, 90);
-            using (var dotBrush = new SolidBrush(dotColor))
-                g.FillEllipse(dotBrush, dotRect);
-
-            var textRect = new RectangleF(rect.X + 14f, rect.Y, rect.Width - 16f, rect.Height);
-            Color textColor = _controller.IsBusy
-                ? Color.FromArgb(100, 100, 110)
-                : isActive
-                    ? Color.FromArgb(246, 246, 248)
-                    : Color.FromArgb(205, 205, 214);
-            using var textBrush = new SolidBrush(textColor);
-            g.DrawString(profile.Name, font, textBrush, textRect, sf);
-        }
+        Present(bitmap);
     }
 
-    static GraphicsPath CreateRoundedRect(RectangleF bounds, float radius)
+    static GraphicsPath Rounded(RectangleF r, float radius)
     {
-        float d = radius * 2f;
-        var path = new GraphicsPath();
-        path.AddArc(bounds.X, bounds.Y, d, d, 180, 90);
-        path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 90);
-        path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
-        path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
-        path.CloseFigure();
-        return path;
+        var p = new GraphicsPath(); float d = radius * 2;
+        p.AddArc(r.Left, r.Top, d, d, 180, 90); p.AddArc(r.Right - d, r.Top, d, d, 270, 90);
+        p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90); p.AddArc(r.Left, r.Bottom - d, d, d, 90, 90);
+        p.CloseFigure(); return p;
     }
 
-    [DllImport("gdi32.dll")] static extern IntPtr CreateRoundRectRgn(int left, int top, int right, int bottom, int width, int height);
-    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr hObject);
-    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
-    const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
-    const int DWMWCP_ROUND = 2;
-
-    void ApplyRoundedWindow()
+    void Present(Bitmap bitmap)
     {
-        if (Environment.OSVersion.Version.Build >= 22000)
+        var screen = GetDC(IntPtr.Zero); var dc = CreateCompatibleDC(screen);
+        var hb = bitmap.GetHbitmap(Color.FromArgb(0)); var old = SelectObject(dc, hb);
+        try
         {
-            int pref = DWMWCP_ROUND;
-            try
-            {
-                if (DwmSetWindowAttribute(Handle, DWMWA_WINDOW_CORNER_PREFERENCE, ref pref, sizeof(int)) == 0)
-                    return;
-            }
-            catch { }
+            var size = new Size(bitmap.Width, bitmap.Height); var source = Point.Empty;
+            var blend = new Blend { Op = 0, Flags = 0, Alpha = 255, Format = 1 };
+            if (!UpdateLayeredWindow(Handle, screen, IntPtr.Zero, ref size, dc, ref source, 0, ref blend, 2))
+                System.Diagnostics.Trace.WriteLine($"UpdateLayeredWindow: {Marshal.GetLastWin32Error()}");
         }
-        var hrgn = CreateRoundRectRgn(0, 0, Width + 1, Height + 1, CornerRadius, CornerRadius);
-        Region?.Dispose();
-        Region = Region.FromHrgn(hrgn);
-        DeleteObject(hrgn);
+        finally { SelectObject(dc, old); DeleteObject(hb); DeleteDC(dc); ReleaseDC(IntPtr.Zero, screen); }
     }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)] struct Blend { public byte Op, Flags, Alpha, Format; }
+    [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
+    [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
+    [DllImport("user32.dll", SetLastError = true)] static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr dstDC, IntPtr dst, ref Size size, IntPtr srcDC, ref Point src, int key, ref Blend blend, uint flags);
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         if (!AllowRealClose && e.CloseReason == CloseReason.UserClosing)
-        {
-            e.Cancel = true;
-            _controller.UpdateSettings(s => s.WidgetEnabled = false);
-            return;
-        }
+        { e.Cancel = true; _controller.UpdateSettings(s => s.WidgetEnabled = false); return; }
         base.OnFormClosing(e);
     }
-
     protected override void Dispose(bool disposing)
     {
-        if (disposing)
-        {
-            _controller.StateChanged -= OnControllerStateChanged;
-            _controller.SettingsChanged -= OnControllerSettingsChanged;
-            _spinTimer.Dispose();
-            _rightClickMenu.Dispose();
-        }
+        if (disposing) { _controller.StateChanged -= RefreshGlass; _controller.SettingsChanged -= SyncSettings; _timer.Dispose(); _menu.Dispose(); }
         base.Dispose(disposing);
     }
 }

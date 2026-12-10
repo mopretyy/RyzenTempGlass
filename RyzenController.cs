@@ -29,17 +29,17 @@ public sealed class RyzenController
 {
     public static readonly IReadOnlyList<ProfileDefinition> Profiles =
     [
-        new("0", "Автономный", "Батарея", Color.FromArgb(52, 199, 89)),
-        new("1", "Тихий",      "60°",     Color.FromArgb(100, 210, 255)),
-        new("2", "Баланс",     "75°",     Color.FromArgb(175, 145, 255)),
-        new("3", "Мощный",     "95°",     Color.FromArgb(255, 159, 67))
+        new("0", "Автономный", "Батарея", Color.FromArgb(102, 221, 181)),
+        new("1", "Тихий",      "60°",     Color.FromArgb(128, 202, 255)),
+        new("2", "Баланс",     "75°",     Color.FromArgb(185, 171, 255)),
+        new("3", "Мощный",     "95°",     Color.FromArgb(255, 189, 133))
     ];
 
     static readonly string PowerShellExe = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.System),
         @"WindowsPowerShell\v1.0\powershell.exe");
 
-    static readonly TimeSpan ScriptTimeout = TimeSpan.FromSeconds(60);
+    readonly TimeSpan _scriptTimeout;
 
     readonly SynchronizationContext? _uiContext;
 
@@ -54,9 +54,10 @@ public sealed class RyzenController
     public event Action<ApplyResult>? ProfileApplied;
     public event Action? SettingsChanged;
 
-    public RyzenController(AppSettings settings)
+    public RyzenController(AppSettings settings, TimeSpan? scriptTimeout = null)
     {
         Settings = settings;
+        _scriptTimeout = scriptTimeout ?? TimeSpan.FromSeconds(60);
         _uiContext = SynchronizationContext.Current;
     }
 
@@ -169,7 +170,7 @@ public sealed class RyzenController
             proc.Start();
             var stderrTask = proc.StandardError.ReadToEndAsync();
 
-            using var cts = new CancellationTokenSource(ScriptTimeout);
+            using var cts = new CancellationTokenSource(_scriptTimeout);
             try
             {
                 await proc.WaitForExitAsync(cts.Token).ConfigureAwait(false);
@@ -177,20 +178,13 @@ public sealed class RyzenController
             catch (OperationCanceledException)
             {
                 try { proc.Kill(entireProcessTree: true); } catch { }
-                finalResult = new ApplyResult(
-                    false,
-                    "ERROR",
-                    "Скрипт не ответил за 60 сек и был остановлен.",
-                    ActiveProfile,
-                    false);
-                SetResultState(finalResult);
-                return finalResult;
+                throw new TimeoutException("Скрипт не ответил за 60 сек и был остановлен.");
             }
 
             var exitCode = proc.ExitCode;
             var stderr = (await stderrTask.ConfigureAwait(false)).Trim();
 
-            if (File.Exists(resultFile))
+            if (exitCode == 0 && File.Exists(resultFile))
             {
                 var jsonText = await File.ReadAllTextAsync(resultFile, Encoding.UTF8).ConfigureAwait(false);
                 finalResult = ParseApplyResultJson(jsonText, key, ActiveProfile);
