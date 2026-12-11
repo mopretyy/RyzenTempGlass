@@ -1,3 +1,9 @@
+RC3 ОПУБЛИКОВАН · 11.12.2026 13:34 UTC
+https://github.com/mopretyy/RyzenTempGlass/releases/tag/v4.0.0-rc.3
+Exact binary target96b70a36da465378d32875e011f757e11435925d,
+Windows CI48791958517 green49unit/71native/Preview0–3/R; 9 assets SHA256 сверены.
+ПК владельца не использовался. Проверка у него — по docs/RELEASE-rc3.md.
+
 АКТУАЛЬНО · RC3, отзыв 11.12.2026
 Дима проверил RC2 на своём ПК. Правки RC3: меню не перекрывает виджет,
 точное закрепление в 4 углах, удалены опасное меню/двойной клик виджета,

@@ -1,5 +1,14 @@
 # v4.0.0-rc.3 · проверка после отзыва RC2
 
+[Опубликован 11.12.2026 13:34 UTC](https://github.com/mopretyy/RyzenTempGlass/releases/tag/v4.0.0-rc.3).
+Exact target `96b70a36da465378d32875e011f757e11435925d`;
+[Windows CI48791958517](https://github.com/mopretyy/RyzenTempGlass/actions/runs/48791958517):
+49/49 xUnit, 71/71 native/GUI, Preview guard0–3/R.
+Два exe по1564115байт, SHA256 `8b06f560008e05b4b6933910de3aa9362a00f6957cb14ccfe3bcb1b4a4cdee88`.
+Все9asset digests сверены с GitHub. В релизе native before/after на твоих обоях
+1920×1080; это Windows Server CI, не твой ПК. Старое меню снято через capture-only
+seam RC2, не запись исходного голосового эпизода.
+
 Это пререлиз. Windows CI/PowerShell fixture — не проверка RyzenAdj на твоём ПК.
 Новый стиль Windows и новая иконка приложения сюда не входят: сначала картинки.
 

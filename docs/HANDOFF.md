@@ -3,6 +3,20 @@
 Это основной файл продолжения с другого аккаунта/ИИ. История v1/v2 и промежуточных диагностик v3 сохранена целиком в `docs/HISTORY.md`. Не восстанавливай требования заново по старым сообщениям.
 
 ## Статус
+- **RC3 опубликован 11.12.2026 13:34:51 UTC:** [v4.0.0-rc.3](https://github.com/mopretyy/RyzenTempGlass/releases/tag/v4.0.0-rc.3),
+  exact binary target `96b70a36da465378d32875e011f757e11435925d`.
+  [Финальный Windows CI48791958517](https://github.com/mopretyy/RyzenTempGlass/actions/runs/48791958517)
+  green: **49/49 xUnit, 71/71 native/GUI, Preview guard 0–3/R**.
+  Все 9 GitHub assets/digests сверены: 2 exe, review.zip, SHA256, 5 native annotated
+  PNG. Оба exe по1564115байт, SHA256 `8b06f560008e05b4b6933910de3aa9362a00f6957cb14ccfe3bcb1b4a4cdee88`.
+  RC2/RC3 сняты на обоях владельца1920×1080 одним Windows Server runner;
+  baseline-only instrumentation расставляет окна и вызывает старое native-меню,
+  исходный код RC2 UI/движка не меняется. Все картинки просмотрены.
+  **Это не проверка на ПК Димы:** его компьютер не трогали; настоящие RyzenAdj,
+  Windows11/DPI/мониторы/blur требуют его проверки по `RELEASE-rc3.md`.
+  Закрытие старой версии: ПКМ по иконке В ТРЕЕ → «Выход», не через виджет.
+  Тост Windows не подавляется, остальные уведомления не отключены.
+  Новый стиль и иконка приложения НЕ менялись; сначала дизайнерские картинки.
 - **RC3, 11.12, отзыв владельца после RC2:** разрешение «рабтай», без доступа к его ПК.
   Исправления и корень кликов: `FEEDBACK-RC2.md`; чеклист `RELEASE-rc3.md`.
   Меню выбирает свободное место начиная справа сверху, отслеживает drag/размер
@@ -19,7 +33,7 @@
   Preview 0–3/R guard; exact app commit `898d02a516e8e49985f5aa86c4a2b4a5fa9203e6`.
   PNG просмотрены: ПКМ больше не открывает ни наше, ни Explorer-меню, drag сохранён.
   Последний шаг — повторная съёмка поверхности старого меню через native capture
-  seam RC2 (первый снятый клик не оставил меню на снимке), затем prerelease.
+  seam RC2 (первый снятый клик не оставил меню на снимке). Завершено финальным CI/релизом выше.
 - **11.12 06:33 UTC, просьба владельца «покажи, как будет выглядеть на моём ПК»:** добавлен ручной workflow `owner-desktop-preview.yml` (только workflow_dispatch): тот же fixture `--capture` RC2, но обоями служит его снимок `docs/design-v5/desktop-real.png`, экран по возможности 1920×1080 (`Prepare-Desktop.ps1 -Wallpaper -Width -Height`, без параметров поведение build.yml прежнее). Это картинки на его обоях с Windows Server, не его Windows 11 и не аппаратный тест.
 - **RC2 опубликован 11.12.2026, 00:05 UTC:** [v4.0.0-rc.2](https://github.com/mopretyy/RyzenTempGlass/releases/tag/v4.0.0-rc.2), exact binary target `b9ebd4d2d2f8dbc346771a13fd5fd312a2cfe572`. [Финальный CI 48677512380](https://github.com/mopretyy/RyzenTempGlass/actions/runs/48677512380) green: 38/38 xUnit, 64/64 GUI/native, Preview guard всех 0–3/R. В том числе настоящий fullscreen → пауза только виджета без смены профиля, opt-out, held drag через maintenance tick без periodic backing swap, zero idle presents. Просмотрены native PNG и кадры drag; в release 8 assets: 2 exe, review.zip, SHA256, 2 annotated PNG, GIF, MP4. Все 8 GitHub asset digests совпали. Оба exe 1 555 923 байта, SHA256 `a3c5d18958ab7a9e27bc7b4055031d4b2c27109c79b714d193e9d1dcb1a8fa4e`. Это CI/fixture, **не подтверждение на ПК владельца**. Следующий шаг — `docs/RELEASE-rc2.md`; сначала закрыть старый экземпляр, Preview не переименовывать. Настоящая скорость внешнего RyzenAdj не измерена; длительность команды теперь в настройках → подключение.
 - **Первый RC2 Windows CI green:** commit `59e2b881561a9fd4136fac1ca0950507c49177f9`, [run48676709487](https://github.com/mopretyy/RyzenTempGlass/actions/runs/48676709487):38/38 xUnit,59/59 GUI/native, Preview0–3/R guard. Настоящие Windows PNG picker/капсулы/ПКМ/меню просмотрены: подпись читаема, геометрия совпадает, DWM на Server по-прежнему плотный fallback. Baseline именно неизменённый tag RC1 на том же runner. Добавлены отдельный held-drag regression (через tick2с), native motion PNG/полные названия всех режимов и `docs/RELEASE-rc2.md`; финальный CI проверит exact release head. На ПК владельца действий не было.
@@ -126,6 +140,15 @@ powershell.exe -NoLogo -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypa
 - Финальная передача: вместо противоречивых накопленных статусов этот файл структурирован заново; исходный HANDOFF целиком сохранён в HISTORY. Причина — другой аккаунт/ИИ должен продолжить только по репозиторию. Код после зелёного baccf0f не менялся, финальный CI повторяет проверки на документационном commit.
 
 ## Журнал v4
+- RC3, финальная передача: Windows CI48791958517 на exact96b70a3 green49unit/
+  71native/Preview. Получены before/after меню, настроек, шестерёнки и удалённого
+  контекстного меню, отдельный pin-top-right; вручную просмотрены исходные PNG/
+  сравнения. Старое меню снято существующим capture seam RC2, не выдаётся за
+  запись клика владельца. В13:34:51UTC опубликован prerelease478242044,
+  target/draft=false/prerelease=true и все9asset digests подтверждены GitHub API.
+  После публикации только эта документационная запись [skip ci]; binary target
+  остаётся96b70a3. Отчёт `/work/bots/project/rc3/REPORT.md` сохраняет команды/
+  файлы/проверки/ограничения. Финальныйv4.0.0 по-прежнему только после Димы.
 - RC3, шаг3: `898d02a` / Windows CI48791223729 green49unit/71native/Preview,
   все screenshots просмотрены. Для честного before/after старого меню baseline
   вызывает существующий `ShowMenuForCapture` неизменённого RC2: это native UI,
