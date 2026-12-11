@@ -38,7 +38,7 @@ public sealed class AppSettings
         WidgetOpacity = Math.Clamp(WidgetOpacity, 25, 90);
         if (WidgetMaterial is not ("crystal" or "frost" or "smoke"))
             WidgetMaterial = "crystal";
-        if (WidgetStyle is not ("wallpaper-glass" or "clear-glass" or "frost" or "black" or "black-tint" or "buttons"))
+        if (WidgetStyle is not ("wallpaper-glass" or "clear-glass" or "frost" or "black" or "black-tint" or "buttons" or "windows11"))
             WidgetStyle = "wallpaper-glass";
         if (WidgetScale is not (80 or 100 or 120)) WidgetScale = 100;
         if (MenuTint is not ("wallpaper" or "neutral")) MenuTint = "wallpaper";

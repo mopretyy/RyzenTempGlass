@@ -7,14 +7,14 @@ namespace RyzenTempGlass;
 
 static class IconHelper
 {
-    public static Icon LoadAppIcon(string? classicRoot = null)
+    public static Icon LoadAppIcon(string? classicRoot = null, Size? size = null)
     {
         try
         {
             var asm = Assembly.GetExecutingAssembly();
             using var stream = asm.GetManifestResourceStream("RyzenTempGlass.CPU.ico");
             if (stream != null)
-                return new Icon(stream);
+                return new Icon(stream, size ?? new Size(32, 32));
         }
         catch { }
 

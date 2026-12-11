@@ -93,6 +93,62 @@ input[type=text]{color:var(--text);background:rgba(0,0,0,.16);border:1px solid r
 @media(max-width:500px){.settings-body{padding:0 12px 16px}.indent{padding-left:12px}.settings-body .row{gap:8px}.ic{width:22px;height:22px}.segments button{padding:4px 7px}.auto-row{flex-wrap:wrap}.colors{gap:6px}.color-row{flex-wrap:wrap}.path-note{padding-left:12px}.path-field{padding-left:0}.menu-tint-row{flex-wrap:wrap}.menu-tint-row .segments{max-width:100%}.style-trigger{width:210px;font-size:11px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(forced-colors:active){.group,.mode,.glass{border:1px solid CanvasText}.switch,.btn,.segments button{border:1px solid ButtonText}.mode.on{outline:2px solid Highlight}}
+
+/* Optional Windows 11 theme. All legacy selectors/tokens above stay unchanged. */
+body.windows11{--text:#f5f5f7;--muted:#b9b8c3;--line:#3d3a44;--surface:#302e37;--accent:#c2b8de;letter-spacing:0}
+.windows11 .glass{background:rgba(36,35,41,.68);box-shadow:inset 0 0 0 1px #53515c;backdrop-filter:blur(32px) saturate(18%)}
+.windows11 .glass:before,.windows11 .glass:after{display:none}
+.windows11 #home-page{padding:12px 12px 8px}
+.windows11 .main-header{height:36px;padding:0 6px 12px;font-size:14px}
+.windows11 #active-name{font-size:12px}
+.windows11 .grid{gap:8px}
+.windows11 .group,.windows11 .mode{border-radius:5px;box-shadow:inset 0 0 0 .6px #47434f}
+.windows11 .mode{position:relative;height:64px;padding:10px 14px;gap:14px;background:#36333d}
+.windows11 .circle,.windows11 .mode.on .circle{width:22px;height:30px;background:none;color:var(--accent);box-shadow:none}
+.windows11 .mode.on{background:#45414f;box-shadow:inset 0 0 0 .7px #777080}
+.windows11 .mode.on:before{content:"";position:absolute;left:1px;top:21px;height:22px;width:3px;border-radius:2px;background:var(--accent)}
+.windows11 .mode .g{width:22px;height:22px}
+.windows11 .mode strong{font-size:13px}
+.windows11 .mode small{margin-top:5px}
+.windows11 .quick{margin-top:14px;padding:0}
+.windows11 .quick .row{height:42px;padding:8px 12px;font-size:12px}
+.windows11 .menu{padding:8px 0 0}
+.windows11 .menu button{height:28px;font-size:12px;border-radius:4px}
+.windows11 #home-page:has(.warning:not([hidden])) .menu button{height:23px}
+.windows11 #home-page:has(.warning:not([hidden])) .main-header{height:32px}
+.windows11 #home-page:has(.warning:not([hidden])) .quick{margin-top:10px}
+.windows11 .warning{font-size:9px;line-height:12px;padding:0 8px}
+.windows11 .shortcut{border-radius:4px;background:#3a3741}
+.windows11 .switch{width:38px;height:20px;background:#414047;box-shadow:inset 0 0 0 1px #85828b}
+.windows11 .switch:after{left:4px;top:4px;width:12px;height:12px;background:#d3d1d8;box-shadow:none}
+.windows11 .switch[aria-checked=true]{background:var(--accent);box-shadow:none}
+.windows11 .switch[aria-checked=true]:after{left:22px;background:#25222d}
+.windows11 #settings-page{background:rgba(36,35,41,.87)}
+.windows11 .titlebar{height:50px;justify-content:flex-start;padding-left:52px;font-size:16px}
+.windows11 .window-button{top:10px;right:12px;width:30px;height:30px;border-radius:4px;background:none;padding:6px}
+.windows11 .window-button.back{left:12px;right:auto}
+.windows11 .settings-body{height:calc(100% - 50px)}
+.windows11 .section-title{font-size:14px;color:var(--text);margin:8px 2px 7px}
+.windows11 .settings-body .group+.section-title{margin-top:18px}
+.windows11 .settings-body .row{min-height:35px;font-weight:400;padding:6px 12px}
+.windows11 .settings-body .row.indent{padding-left:48px}
+.windows11 .settings-body .group>.row:first-child{min-height:40px}
+.windows11 .style-trigger{height:27px;padding:4px 9px}
+.windows11 #widget-corner{height:27px;padding-top:3px;padding-bottom:3px}
+.windows11 .row:has(#widget-corner) .sub{display:none}
+.windows11 .ic{background:none;width:26px;border-radius:0}
+.windows11 .ic .g{width:19px;height:19px}
+.windows11 .style-trigger,.windows11 select,.windows11 .btn{border-radius:4px;background:#35333c;border:1px solid #55515e}
+.windows11 .style-options{border-radius:6px;background:#302e37}
+.windows11 .style-option{border-radius:4px}
+.windows11 .segments{gap:4px;background:none;padding:0;border-radius:4px}
+.windows11 .segments button{border-radius:4px;background:#37353e;box-shadow:inset 0 0 0 .6px #494650}
+.windows11 .segments button[aria-pressed=true]{background:#514d5d;box-shadow:inset 0 0 0 .6px #605c69}
+.windows11 input[type=range]{accent-color:var(--accent)}
+.windows11 .g svg{display:none}
+.windows11 .g:after{content:attr(data-fluent);font:18px/1 "Segoe Fluent Icons","Segoe MDL2 Assets";font-weight:400}
+.windows11 .mode .g:after{font-size:22px}
+
 </style>
 </head>
 <body>
@@ -117,7 +173,7 @@ input[type=text]{color:var(--text);background:rgba(0,0,0,.16);border:1px solid r
    <h2 id="appearance-heading" class="section-title">Виджет</h2>
    <div class="group">
     <div class="row"><span class="ic"><span class="g" data-icon="widget"></span></span><label id="widget-settings-label">Показывать на рабочем столе</label><button id="sw-widget-settings" class="switch" role="switch" aria-checked="true" aria-labelledby="widget-settings-label"></button></div>
-    <div class="row indent"><label id="style-label" for="style-trigger">Стиль</label><select id="widget-style" hidden aria-hidden="true"><option value="black">Чёрный · без жидкого стекла</option><option value="black-tint">Чёрный + цвет обоев</option><option value="clear-glass">Жидкое стекло</option><option value="wallpaper-glass" selected>Жидкое стекло + цвет обоев</option><option value="frost">Матовое стекло</option><option value="buttons">Только кнопки</option></select><button id="style-trigger" class="style-trigger" role="combobox" aria-labelledby="style-label style-value" aria-haspopup="listbox" aria-expanded="false" aria-controls="style-options"><span id="style-value"></span></button></div>
+    <div class="row indent"><label id="style-label" for="style-trigger">Стиль</label><select id="widget-style" hidden aria-hidden="true"><option value="black">Чёрный · без жидкого стекла</option><option value="black-tint">Чёрный + цвет обоев</option><option value="clear-glass">Жидкое стекло</option><option value="wallpaper-glass" selected>Жидкое стекло + цвет обоев</option><option value="frost">Матовое стекло</option><option value="buttons">Только кнопки</option><option value="windows11">Windows 11</option></select><button id="style-trigger" class="style-trigger" role="combobox" aria-labelledby="style-label style-value" aria-haspopup="listbox" aria-expanded="false" aria-controls="style-options"><span id="style-value"></span></button></div>
     <div class="row indent color-row"><div class="label">Цвет<span class="sub" id="color-hint">Из обоев, обновится сам при смене обоев</span></div><div class="colors" role="group" aria-label="Цвет виджета"><button id="color-neutral" class="swatch" style="--color:#141218" aria-label="Нейтральный чёрный" aria-pressed="false"></button><div id="wallpaper-colors" class="colors"></div><label class="color-picker">Свой…<input id="custom-color" type="color" value="#7c8294" aria-label="Свой цвет виджета"></label></div></div>
     <div class="row indent auto-row"><label id="smart-label">Умная прозрачность<span class="sub">Плотнее над яркими местами обоев, прозрачнее над тёмными</span></label><button id="sw-smart" class="switch" role="switch" aria-checked="true" aria-labelledby="smart-label"></button></div>
     <div class="row indent"><label for="opacity">Прозрачность</label><input id="opacity" type="range" min="10" max="75" step="1" aria-describedby="opacity-value"><output id="opacity-value" for="opacity">авто</output></div>
@@ -171,7 +227,7 @@ let state={activeKey:null,busy:false,busyKey:null,widgetEnabled:true,widgetOpaci
 let currentPage='home',toastTimer,lastColors='';
 MODES.forEach(([key,name,description,icon])=>{
  const b=document.createElement('button');b.id='mode-'+key;b.className='mode';b.dataset.k=key;b.title=name+' · '+key;b.setAttribute('aria-pressed','false');
- b.innerHTML=`<span class="circle"><span class="g ${icon==='battery'?'battery':''}" aria-hidden="true">${GLYPHS[icon]}</span></span><span><strong>${name}</strong><small>${description}</small></span>`;
+ b.innerHTML=`<span class="circle"><span data-icon="${icon}" class="g ${icon==='battery'?'battery':''}" aria-hidden="true">${GLYPHS[icon]}</span></span><span><strong>${name}</strong><small>${description}</small></span>`;
  b.onclick=()=>apply(key);$('grid').appendChild(b);
 });
 function send(message){if(window.chrome?.webview)window.chrome.webview.postMessage(JSON.stringify(message))}
@@ -216,7 +272,10 @@ function renderColors(){
  $('color-hint').textContent=state.wallpaperColor?'Из обоев, обновится сам при смене обоев':'Свой цвет, не зависит от обоев';
  if(document.activeElement!==$('custom-color'))$('custom-color').value=validColor(state.customColor)?state.customColor:'#7c8294';
 }
+const FLUENT={battery:'\uE850',moon:'\uE708',half:'\uE793',bolt:'\uE945',reset:'\uE777',widget:'\uE737',gear:'\uE713',cpu:'\uE950',folder:'\uE8B7',close:'\uE8BB',back:'\uE72B',exit:'\uE8AC'};
+document.querySelectorAll('[data-icon]').forEach(el=>el.dataset.fluent=FLUENT[el.dataset.icon]||'');
 function render(){
+ document.body.classList.toggle('windows11',state.widgetStyle==='windows11');
  $('widget-corner').value=state.widgetCorner;
  $('sw-locked').disabled=state.widgetCorner!=='free';
  applyMenuTint();
@@ -231,7 +290,7 @@ function render(){
  setSwitch('sw-pause',state.pauseWidgetUnderLoad);
  $('switch-timing').textContent=Number.isFinite(state.lastApplyMilliseconds)?'Последнее применение: '+(state.lastApplyMilliseconds/1000).toLocaleString('ru-RU',{maximumFractionDigits:2})+' с · вместе с внешним скриптом.':'Скорость применения зависит от внешнего скрипта RyzenAdj.';
  const smartApplicable=['wallpaper-glass','frost'].includes(state.widgetStyle);
- const densityApplicable=!['clear-glass','buttons'].includes(state.widgetStyle);
+ const densityApplicable=!['clear-glass','buttons','windows11'].includes(state.widgetStyle);
  $('sw-smart').disabled=!smartApplicable;
  $('opacity').disabled=(smartApplicable&&state.smartTransparency)||!densityApplicable;
  // Legacy widgetOpacity is opacity, while the Russian control shows transparency.

@@ -26,7 +26,7 @@ sealed class TrayManager : IDisposable
         _openWindow = openWindow;
         _exitApp = exitApp;
 
-        _appIcon = IconHelper.LoadAppIcon(_controller.Settings.ResolvePaths().ClassicRoot);
+        _appIcon = IconHelper.LoadAppIcon(_controller.Settings.ResolvePaths().ClassicRoot, SystemInformation.SmallIconSize);
 
         _menu = new ContextMenuStrip
         {

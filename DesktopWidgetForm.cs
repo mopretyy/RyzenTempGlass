@@ -224,7 +224,7 @@ sealed class DesktopWidgetForm : Form
             g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
             var s = _controller.Settings;
             string style = s.WidgetStyle;
-            if (style is not ("wallpaper-glass" or "clear-glass" or "frost" or "black" or "black-tint" or "buttons"))
+            if (style is not ("wallpaper-glass" or "clear-glass" or "frost" or "black" or "black-tint" or "buttons" or "windows11"))
                 style = "wallpaper-glass";
             Color tint;
             try { tint = ColorTranslator.FromHtml(s.CustomColor); }
@@ -244,12 +244,18 @@ sealed class DesktopWidgetForm : Form
             }
             g.ScaleTransform(ScaleFactor, ScaleFactor);
             float logicalWidth = Width / ScaleFactor;
+            bool fluent = style == "windows11";
             bool black = style is "black" or "black-tint";
             if (style != "buttons")
             {
                 using var path = Rounded(new RectangleF(.7f, .7f, logicalWidth - 1.4f, 58.6f), 29.3f);
-                DrawRim(g, path, new RectangleF(0, 0, logicalWidth, 60), black ? .35f : 1);
-                if (!black)
+                if (fluent)
+                {
+                    using var border = new Pen(Color.FromArgb(110, 83, 81, 92), .7f);
+                    g.DrawPath(border, path);
+                }
+                else DrawRim(g, path, new RectangleF(0, 0, logicalWidth, 60), black ? .35f : 1);
+                if (!black && !fluent)
                 {
                     using var sheen = new LinearGradientBrush(new RectangleF(0, 0, logicalWidth, 60),
                         Color.FromArgb(36, Color.White), Color.Transparent, 90);
@@ -266,16 +272,32 @@ sealed class DesktopWidgetForm : Form
                 using var cardFill = new LinearGradientBrush(r,
                     selected ? Color.FromArgb(250, 255, 255, 255) : Color.FromArgb(_hover == i ? 65 : black ? 36 : 18, Color.White),
                     selected ? Color.FromArgb(232, 236, 234, 244) : Color.FromArgb(_hover == i ? 35 : 10, Color.White), 90);
-                g.FillPath(cardFill, circle);
-                DrawRim(g, circle, r, selected ? .7f : black ? .2f : .55f);
-                if (!selected)
+                if (fluent)
+                {
+                    using var fill = new SolidBrush(selected ? Color.FromArgb(194, 184, 222) : Color.FromArgb(_hover == i ? 88 : 69, _hover == i ? 83 : 65, _hover == i ? 102 : 78));
+                    g.FillPath(fill, circle);
+                    using var border = new Pen(Color.FromArgb(101, 95, 116), .6f);
+                    g.DrawPath(border, circle);
+                }
+                else g.FillPath(cardFill, circle);
+                if (!fluent) DrawRim(g, circle, r, selected ? .7f : black ? .2f : .55f);
+                if (!selected && !fluent)
                 {
                     var shadow = g.Save();
                     g.TranslateTransform(0, 1);
                     DrawGlyph(g, i, r, Color.FromArgb(110, Color.Black));
                     g.Restore(shadow);
                 }
-                DrawGlyph(g, i, r, selected ? Color.FromArgb(23, 22, 28) : Color.FromArgb(250, Color.White));
+                if (fluent)
+                {
+                    using var candidate = new Font("Segoe Fluent Icons", 22, FontStyle.Regular, GraphicsUnit.Pixel);
+                    using var icons = candidate.Name == "Segoe Fluent Icons" ? (Font)candidate.Clone() : new Font("Segoe MDL2 Assets", 22, FontStyle.Regular, GraphicsUnit.Pixel);
+                    using var ink = new SolidBrush(selected ? Color.FromArgb(39, 35, 46) : Color.FromArgb(245, 245, 247));
+                    using var centered = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                    // Installed Windows font only; no font files redistributed.
+                    g.DrawString(new[] { "\uE850", "\uE708", "\uE793", "\uE945" }[i], icons, ink, r, centered);
+                }
+                else DrawGlyph(g, i, r, selected ? Color.FromArgb(23, 22, 28) : Color.FromArgb(250, Color.White));
                 if (_controller.IsBusy && _controller.BusyKey == p.Key)
                 {
                     using var pen = new Pen(selected ? Color.FromArgb(90, 23, 22, 28) : Color.FromArgb(190, Color.White), 1.5f);
@@ -288,8 +310,8 @@ sealed class DesktopWidgetForm : Form
                 var active = RyzenController.FindProfile(_controller.ActiveProfile);
                 string? key = _controller.IsBusy ? _controller.BusyKey : active?.Key;
                 string status = WidgetModeLabel(key);
-                using var title = new Font("Segoe UI", 13.5f, FontStyle.Bold, GraphicsUnit.Pixel);
-                using var small = new Font("Segoe UI", 13, FontStyle.Bold, GraphicsUnit.Pixel);
+                using var title = new Font(fluent ? "Segoe UI Variable Text" : "Segoe UI", 13.5f, FontStyle.Bold, GraphicsUnit.Pixel);
+                using var small = new Font(fluent ? "Segoe UI Variable Text" : "Segoe UI", fluent ? 12 : 13, FontStyle.Bold, GraphicsUnit.Pixel);
                 using var text = new SolidBrush(Color.FromArgb(240, Color.White));
                 using var muted = new SolidBrush(Color.FromArgb(210, Color.White));
                 using var shadow = new SolidBrush(Color.FromArgb(140, Color.Black));

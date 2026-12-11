@@ -92,14 +92,29 @@ internal static class WindowsCapture
             await Click(settings, "sw-pause");
             Check(controller.Settings.PauseWidgetUnderLoad, "Load pause setting saved through UI");
             await Click(settings, "sw-pause");
-            foreach (var style in new[] { "wallpaper-glass", "clear-glass", "frost", "black", "black-tint", "buttons" })
+            foreach (var style in new[] { "wallpaper-glass", "clear-glass", "frost", "black", "black-tint", "buttons", "windows11" })
             {
                 await Ui(settings, $"document.getElementById('widget-style').value='{style}';document.getElementById('widget-style').dispatchEvent(new Event('change'))");
                 Check(controller.Settings.WidgetStyle == style, "Style saved through settings: " + style);
                 Check(AppSettings.Load(controller.Settings.StoragePath).WidgetStyle == style, "Style persisted: " + style);
                 Shot("after-settings-" + style, settings.Bounds);
+                if (style == "windows11")
+                {
+                    Check(await settings.ExecuteUiAsync("document.body.classList.contains('windows11')") == "true", "Windows 11 settings theme selected");
+                    await Click(settings, "nav-home");
+                    await Task.Delay(350);
+                    Check(await menu.ExecuteUiAsync("document.body.classList.contains('windows11')") == "true", "Windows 11 main menu theme synchronized");
+                    Shot("rc4-windows11-menu", menu.Bounds);
+                    Shot("rc4-windows11-desktop", screen);
+                    await Click(menu, "nav-settings");
+                    await Task.Delay(350);
+                    await Click(settings, "style-trigger");
+                    Shot("rc4-windows11-picker", settings.Bounds);
+                    await Click(settings, "style-trigger");
+                }
             }
             await Ui(settings, "document.getElementById('widget-style').value='wallpaper-glass';document.getElementById('widget-style').dispatchEvent(new Event('change'))");
+            Check(await settings.ExecuteUiAsync("!document.body.classList.contains('windows11')") == "true", "Glass settings restored after Windows 11");
             await Click(settings, "sw-smart");
             Check(!controller.Settings.SmartTransparency, "Manual transparency enabled through UI");
             await Ui(settings, "document.getElementById('opacity').value=62;document.getElementById('opacity').dispatchEvent(new Event('change'))");
@@ -240,7 +255,7 @@ internal static class WindowsCapture
             position = widget.DesktopScreenPosition;
             point = new Point(position.X + 134, position.Y + 30);
             SetCursorPos(0, 0);
-            foreach (var style in new[] { "wallpaper-glass", "clear-glass", "frost", "black", "black-tint", "buttons" })
+            foreach (var style in new[] { "wallpaper-glass", "clear-glass", "frost", "black", "black-tint", "buttons", "windows11" })
             {
                 controller.UpdateSettings(s => s.WidgetStyle = style);
                 await Task.Delay(350);
@@ -249,6 +264,26 @@ internal static class WindowsCapture
             controller.UpdateSettings(s => s.WidgetStyle = "wallpaper-glass");
             await Task.Delay(300);
             Shot("after-desktop", screen);
+            using (var specimen = new Form { Text = "Иконка C · 16 / 24 / 32", ClientSize = new Size(360, 120),
+                BackColor = Color.FromArgb(36, 35, 41), StartPosition = FormStartPosition.CenterScreen,
+                FormBorderStyle = FormBorderStyle.FixedToolWindow })
+            {
+                specimen.Paint += (_, e) => {
+                    using var ink = new SolidBrush(Color.White);
+                    using var font = new Font("Segoe UI", 11, FontStyle.Regular, GraphicsUnit.Pixel);
+                    int x = 35;
+                    foreach (int size in new[] { 16, 24, 32 })
+                    {
+                        using var icon = IconHelper.LoadAppIcon(size: new Size(size, size));
+                        e.Graphics.DrawIconUnstretched(icon, new Rectangle(x, 24, size, size));
+                        e.Graphics.DrawString(size + " × " + size, font, ink, x, 70);
+                        x += 110;
+                    }
+                };
+                specimen.Show(); await Task.Delay(350);
+                Shot("rc4-icon-native-sizes", specimen.Bounds);
+                specimen.Close();
+            }
             for (int i = 0; i < 4; i++)
             {
                 tray.ShowForCapture(new Point(screen.Right - 335, screen.Bottom - 430));

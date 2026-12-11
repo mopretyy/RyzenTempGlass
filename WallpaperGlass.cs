@@ -211,7 +211,7 @@ internal static class WallpaperGlass
             if (_render != null && key == _renderKey) return (Bitmap)_render.Clone();
             int w = screenBounds.Width, h = screenBounds.Height;
             float scale = h / 60f;
-            float sigma = (style == "frost" ? 9 : 3.5f) * scale;
+            float sigma = (style == "windows11" ? 22 : style == "frost" ? 9 : 3.5f) * scale;
             int margin = (int)Math.Ceiling(22 * scale + 3 * sigma + 6);
             int cw = w + 2 * margin, ch = h + 2 * margin;
             using var crop = new Bitmap(cw, ch, PixelFormat.Format32bppArgb);
@@ -263,6 +263,7 @@ internal static class WallpaperGlass
                     double off = 6 * scale * Math.Pow(Math.Clamp(1 + dc / (22 * scale * .85), 0, 1), 2);
                     sx += dx / (length + 1e-6) * off; sy += dy / (length + 1e-6) * off;
                 }
+                if (style == "windows11") { sx = px + margin; sy = py + margin; }
                 if (style == "buttons") alpha = circleAlpha;
                 if (style is "black" or "black-tint") alpha *= manualDensity;
                 double blue = Sample(blurred, cw, ch, sx, sy, 0),
@@ -274,7 +275,14 @@ internal static class WallpaperGlass
                     double value = c == 0 ? blue : c == 1 ? green : red;
                     double v = (grey + (value - grey) * 1.3) * 1.06;
                     double color = c == 0 ? tint.B : c == 1 ? tint.G : tint.R;
-                    if (style == "black") v = 12;
+                    if (style == "windows11")
+                    {
+                        // Approved Acrylic-like capsule: blurred wallpaper, no lens/refraction.
+                        // Neutral 30% tint and strongly reduced saturation, independent of glass controls.
+                        double neutral = c == 0 ? 41 : c == 1 ? 35 : 36;
+                        v = (grey + (value - grey) * .18) * .70 + neutral * .30;
+                    }
+                    else if (style == "black") v = 12;
                     else if (style == "black-tint") v = 6 + color * .45;
                     else if (style == "clear-glass")
                     {

@@ -20,7 +20,7 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Capture unchanged RC2 before surfaces on owner wallpaper
+      - name: Capture unchanged RC3 before surfaces on owner wallpaper
         shell: pwsh
         run: |
           ./scripts/Prepare-Desktop.ps1 -Wallpaper docs/design-v5/desktop-real.png -Width 1920 -Height 1080
