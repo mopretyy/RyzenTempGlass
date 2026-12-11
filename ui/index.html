@@ -148,6 +148,10 @@ body.windows11{--text:#f5f5f7;--muted:#b9b8c3;--line:#3d3a44;--surface:#302e37;-
 .windows11 .g svg{display:none}
 .windows11 .g:after{content:attr(data-fluent);font:18px/1 "Segoe Fluent Icons","Segoe MDL2 Assets";font-weight:400}
 .windows11 .mode .g:after{font-size:22px}
+.windows11 .g[data-icon=half] svg,.windows11 .g[data-icon=exit] .fluent-exit{display:block}
+.g .fluent-exit{display:none}
+.windows11 .g[data-icon=half]:after,.windows11 .g[data-icon=exit]:after{display:none}
+.windows11 .g[data-icon=exit] svg:not(.fluent-exit){display:none}
 
 </style>
 </head>
@@ -269,11 +273,14 @@ function renderColors(){
  colors.forEach((color,i)=>{const distance=rgb(color).reduce((sum,v,c)=>sum+(v-wanted[c])**2,0);if(distance<best){nearest=i;best=distance}});
  document.querySelectorAll('[data-color]').forEach((b,i)=>b.setAttribute('aria-pressed',String(state.wallpaperColor&&i===nearest)));
  pressed('color-neutral',!state.wallpaperColor&&state.customColor.toLowerCase()==='#141218');
- $('color-hint').textContent=state.wallpaperColor?'Из обоев, обновится сам при смене обоев':'Свой цвет, не зависит от обоев';
+ const fluent=state.widgetStyle==='windows11';
+ document.querySelectorAll('.swatch,#custom-color,#tint-wallpaper,#tint-neutral').forEach(el=>el.disabled=fluent);
+ $('color-hint').textContent=fluent?'Windows 11 · приглушённый нейтральный материал':state.wallpaperColor?'Из обоев, обновится сам при смене обоев':'Свой цвет, не зависит от обоев';
  if(document.activeElement!==$('custom-color'))$('custom-color').value=validColor(state.customColor)?state.customColor:'#7c8294';
 }
-const FLUENT={battery:'\uE850',moon:'\uE708',half:'\uE793',bolt:'\uE945',reset:'\uE777',widget:'\uE737',gear:'\uE713',cpu:'\uE950',folder:'\uE8B7',close:'\uE8BB',back:'\uE72B',exit:'\uE8AC'};
+const FLUENT={battery:'\uE859',moon:'\uE708',half:'\uE793',bolt:'\uE945',reset:'\uE777',widget:'\uE737',gear:'\uE713',cpu:'\uE950',folder:'\uE8B7',close:'\uE8BB',back:'\uE72B',exit:'\uE8AC'};
 document.querySelectorAll('[data-icon]').forEach(el=>el.dataset.fluent=FLUENT[el.dataset.icon]||'');
+document.querySelectorAll('[data-icon=exit]').forEach(el=>el.insertAdjacentHTML('beforeend','<svg class="fluent-exit" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H3v14h5M11 5l5 5-5 5M6 10h10"/></svg>'));
 function render(){
  document.body.classList.toggle('windows11',state.widgetStyle==='windows11');
  $('widget-corner').value=state.widgetCorner;
