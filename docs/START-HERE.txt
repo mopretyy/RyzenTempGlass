@@ -1,3 +1,13 @@
+RC4 ОПУБЛИКОВАН · 11.12.2026 13:56 UTC
+https://github.com/mopretyy/RyzenTempGlass/releases/tag/v4.0.0-rc.4
+Выбор владельца: C «процессор + регулировка» и отдельный стиль «Windows 11».
+Стекло и default сохранены:8/8 native сравнений с rc.3 попиксельно одинаковы.
+Exact binary864563a5ba494e1e6eb34c5ba4903c1c2d4e7d0f,
+Windows CI48796305411 green54unit/76native/Preview0–3/R;8assets SHA256 сверены.
+ПК владельца не использовался. Его проверка rc.3/rc.4 ещё не подтверждена.
+Чеклист: docs/RELEASE-rc4.md. Закрывать старую: ПКМ по ТРЕЮ → «Выход»,
+затем Ryzen.Temp.Preview.exe первым. Preview не переименовывать.
+
 RC3 ОПУБЛИКОВАН · 11.12.2026 13:34 UTC
 https://github.com/mopretyy/RyzenTempGlass/releases/tag/v4.0.0-rc.3
 Exact binary target96b70a36da465378d32875e011f757e11435925d,
