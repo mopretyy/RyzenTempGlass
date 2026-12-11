@@ -1,0 +1,41 @@
+name: Owner desktop preview (manual)
+
+# Manual only: the same fixture capture as build.yml, but on the owner's own desktop
+# picture (docs/design-v5/desktop-real.png) as wallpaper and, if the runner allows, 1920x1080.
+# Fixture data, no RyzenAdj, no UAC: pictures for the owner, not a hardware test.
+on:
+  workflow_dispatch:
+
+jobs:
+  preview:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Owner wallpaper and screen size
+        shell: pwsh
+        run: ./scripts/Prepare-Desktop.ps1 -Wallpaper docs/design-v5/desktop-real.png -Width 1920 -Height 1080
+      - name: Publish single-file
+        run: |
+          dotnet restore RyzenTempGlass.csproj -r win-x64
+          dotnet publish RyzenTempGlass.csproj -c Release -r win-x64 --no-restore -p:PublishSingleFile=true --self-contained false -o dist
+      - name: Capture surfaces
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms
+          "Screen: $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds)" | Tee-Object review-screen.txt
+          $p = Start-Process -FilePath "$PWD/dist/Ryzen Temp.exe" -ArgumentList "--capture `"$PWD/review`"" -PassThru
+          if (!$p.WaitForExit(150000)) { Stop-Process -Id $p.Id -Force; throw "GUI capture timed out" }
+          Move-Item review-screen.txt review/ -Force
+          Get-Content review/smoke-checks.txt -ErrorAction SilentlyContinue | Select-Object -Last 5
+          Remove-Item review/fixture,review/fixture-settings.json -Recurse -Force -ErrorAction SilentlyContinue
+      - name: Upload pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: owner-desktop-preview
+          path: review/
+          if-no-files-found: warn
