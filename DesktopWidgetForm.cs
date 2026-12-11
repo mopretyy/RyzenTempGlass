@@ -62,6 +62,14 @@ sealed class DesktopWidgetForm : Form
         _timer.Start();
     }
 
+    protected override void WndProc(ref Message m)
+    {
+        // DefWindowProc forwards WM_CONTEXTMENU from child windows to Explorer.
+        // Consume it too: removing our own menu alone opens the desktop menu instead.
+        if (m.Msg == 0x007B) { m.Result = IntPtr.Zero; return; }
+        base.WndProc(ref m);
+    }
+
     protected override bool ShowWithoutActivation => true;
     protected override CreateParams CreateParams
     {

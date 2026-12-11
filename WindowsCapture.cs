@@ -192,7 +192,8 @@ internal static class WindowsCapture
             mouse_event(8, 0, 0, 0, UIntPtr.Zero); mouse_event(16, 0, 0, 0, UIntPtr.Zero);
             await Task.Delay(250);
             Check(!menu.Visible && !settings.Visible && controller.Settings.WidgetEnabled &&
-                controller.ActiveProfile == clickProfile && Application.OpenForms.Count == 3,
+                controller.ActiveProfile == clickProfile && Application.OpenForms.Count == 3 &&
+                WindowFromPoint(new Point(position.X + 280, position.Y + 45)) == widget.Handle,
                 "Left/double-left/right widget label clicks open no menu and cannot hide or exit");
             Shot("rc3-widget-clicks", screen);
             SetCursorPos(position.X + 268, position.Y + 30);
