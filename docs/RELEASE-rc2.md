@@ -1,3 +1,5 @@
+> Актуальный чеклист RC3: [RELEASE-rc3.md](RELEASE-rc3.md). Старую версию закрывать через **ПКМ по иконке в трее → «Выход»**, не через виджет.
+
 # Ryzen Temp v4.0.0-rc.2 · тестовый выпуск
 
 **Опубликован 11.12.2026, 00:05 UTC:** [скачать RC2](https://github.com/mopretyy/RyzenTempGlass/releases/tag/v4.0.0-rc.2).

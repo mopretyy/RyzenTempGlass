@@ -20,10 +20,10 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Capture v2 before surfaces on Windows
+      - name: Capture unchanged RC2 before surfaces on owner wallpaper
         shell: pwsh
         run: |
-          ./scripts/Prepare-Desktop.ps1
+          ./scripts/Prepare-Desktop.ps1 -Wallpaper docs/design-v5/desktop-real.png -Width 1920 -Height 1080
           ./scripts/Capture-Baseline.ps1
       - name: Restore
         run: dotnet restore RyzenTempGlass.csproj -r win-x64

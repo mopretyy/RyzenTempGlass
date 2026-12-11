@@ -27,7 +27,17 @@ sealed class GlassWindow : Form
     readonly System.Windows.Forms.Timer _wallpaperTimer = new() { Interval = 5000 };
     internal string? InitializationError;
     internal string? RequestedSection;
+    internal Func<Rectangle>? WidgetBounds;
     string? _sectionToOpen;
+
+    internal void RepositionMenu()
+    {
+        if (_settingsSurface || !Visible) return;
+        var area = Screen.FromRectangle(Bounds).WorkingArea;
+        if (SurfacePlacement.Menu(area, Size, WidgetBounds?.Invoke() ?? Rectangle.Empty) is Point position)
+            Location = position;
+        else Hide(); // No available space is safer than covering the capsule.
+    }
     bool _ready;
     bool _surfaceReady;
 
@@ -114,7 +124,9 @@ sealed class GlassWindow : Form
         else
         {
             ClientSize = new Size(LogicalToDeviceUnits(360), LogicalToDeviceUnits(354));
-            Location = new Point(area.Right - Width - 12, area.Bottom - Height - 12);
+            var position = SurfacePlacement.Menu(area, Size, WidgetBounds?.Invoke() ?? Rectangle.Empty);
+            if (position == null) { Hide(); return; }
+            Location = position.Value;
         }
         if (!Visible) Show();
         if (WindowState == FormWindowState.Minimized)
@@ -194,6 +206,14 @@ sealed class GlassWindow : Form
                         if (node?["smartTransparency"] is JsonNode smart) s.SmartTransparency = smart.GetValue<bool>();
                         if (node?["widgetLabel"] is JsonNode label) s.WidgetLabel = label.GetValue<bool>();
                         if (node?["widgetLocked"] is JsonNode locked) s.WidgetLocked = locked.GetValue<bool>();
+                        if (node?["widgetCorner"] is JsonNode corner)
+                        {
+                            var bounds = WidgetBounds?.Invoke() ?? Rectangle.Empty;
+                            // Resolve the current monitor before changing the anchor.
+                            var point = bounds.IsEmpty ? s.GetSafeWidgetLocation(Size.Empty) : bounds.Location;
+                            s.WidgetScreen = Screen.FromPoint(point).DeviceName;
+                            s.WidgetCorner = corner.GetValue<string>();
+                        }
                         if (node?["widgetScale"] is JsonNode scale) s.WidgetScale = scale.GetValue<int>();
                         if (node?["wallpaperColor"] is JsonNode autoColor) s.WallpaperColor = autoColor.GetValue<bool>();
                         if (node?["customColor"] is JsonNode color) s.CustomColor = color.GetValue<string>();
@@ -302,6 +322,7 @@ sealed class GlassWindow : Form
             widgetLabel = _controller.Settings.WidgetLabel,
             widgetLocked = _controller.Settings.WidgetLocked,
             widgetScale = _controller.Settings.WidgetScale,
+            widgetCorner = _controller.Settings.WidgetCorner,
             wallpaperColor = _controller.Settings.WallpaperColor,
             customColor = _controller.Settings.CustomColor,
             menuTint = _controller.Settings.MenuTint,
@@ -359,6 +380,7 @@ sealed class GlassWindow : Form
 
     void StartDrag()
     {
+        if (!_settingsSurface) return; // Main menu is auto-placed; it cannot be dragged over the widget.
         ReleaseCapture();
         SendMessage(Handle, WM_NCLBUTTONDOWN, HT_CAPTION, 0);
     }

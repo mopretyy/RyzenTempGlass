@@ -56,6 +56,15 @@ internal static class WindowsCapture
             await Wait(() => widget.Visible, "Desktop widget attached");
             // Deterministic fixture: exercise pause explicitly below, not runner CPU contention.
             controller.UpdateSettings(s => s.PauseWidgetUnderLoad = false);
+            controller.UpdateSettings(s => {
+                var area = Screen.PrimaryScreen!.WorkingArea;
+                s.WidgetX = area.Right - 324 - 12; s.WidgetY = area.Bottom - 60 - 30;
+            });
+            menu.ShowAndActivate(); await Task.Delay(300);
+            Check(!menu.Bounds.IntersectsWith(new Rectangle(widget.DesktopScreenPosition, widget.Size)), "Main menu avoids bottom-right widget");
+            Shot("rc3-menu-desktop", screen);
+            // Restore the normal fixture location for the existing native drag checks.
+            controller.UpdateSettings(s => { s.WidgetX = Screen.PrimaryScreen!.WorkingArea.Left + 80; s.WidgetY = Screen.PrimaryScreen!.WorkingArea.Top + Screen.PrimaryScreen!.WorkingArea.Height / 2 + 12; });
             Check(DesktopHost.GetParent(widget.Handle) == DesktopHost.Find(), "Widget remains a real desktop child");
             foreach (string key in new[] { "2", "0", "1", "3" })
             {
@@ -105,6 +114,25 @@ internal static class WindowsCapture
             await Click(settings, "scale-120");
             Check(widget.Width == (int)Math.Round(324 * 1.2f), "Large capsule scaled");
             await Click(settings, "scale-100");
+            await Ui(settings, "document.getElementById('widget-corner').value='top-right';document.getElementById('widget-corner').dispatchEvent(new Event('change'))");
+            var pinArea = Screen.FromPoint(widget.DesktopScreenPosition).WorkingArea;
+            Check(widget.DesktopScreenPosition == new Point(pinArea.Right - widget.Width, pinArea.Top), "Settings pins exactly top-right");
+            menu.ShowAndActivate();
+            Check(!menu.Bounds.IntersectsWith(new Rectangle(widget.DesktopScreenPosition, widget.Size)), "Main menu avoids pinned top-right widget");
+            Shot("rc3-pinned-menu-desktop", screen);
+            settings.Hide(); menu.Hide(); MinimizeAllApps(); await Task.Delay(300);
+            var pinnedPoint = widget.DesktopScreenPosition;
+            SetCursorPos(pinnedPoint.X + 270, pinnedPoint.Y + 30);
+            mouse_event(2, 0, 0, 0, UIntPtr.Zero); await Task.Delay(100);
+            SetCursorPos(pinnedPoint.X + 240, pinnedPoint.Y + 50); await Task.Delay(100);
+            mouse_event(4, 0, 0, 0, UIntPtr.Zero); await Task.Delay(100);
+            Check(widget.DesktopScreenPosition == pinnedPoint, "Pinned widget cannot be dragged away from exact corner");
+            settings.ShowAndActivate();
+            await Click(settings, "scale-120");
+            Check(widget.DesktopScreenPosition.X == pinArea.Right - widget.Width, "Pinned corner follows actual scaled width");
+            await Click(settings, "scale-100");
+            await Ui(settings, "document.getElementById('widget-corner').value='free';document.getElementById('widget-corner').dispatchEvent(new Event('change'))");
+            Check(controller.Settings.WidgetCorner == "free", "Free placement remains available");
             await Click(settings, "sw-widget-settings");
             Check(!widget.Visible && !controller.Settings.WidgetEnabled, "Widget toggle hides desktop child");
             await Click(settings, "sw-widget-settings");
@@ -157,6 +185,16 @@ internal static class WindowsCapture
             await Wait(() => !controller.IsBusy && controller.ActiveProfile == "1", "Native Quiet circle applies fixture");
             ClickMouse(position.X + 134, position.Y + 30);
             await Wait(() => !controller.IsBusy && controller.ActiveProfile == "2", "Native Balance circle applies fixture");
+            var clickProfile = controller.ActiveProfile;
+            ClickMouse(position.X + 270, position.Y + 30);
+            ClickMouse(position.X + 270, position.Y + 30); // Double left click on label.
+            SetCursorPos(position.X + 270, position.Y + 30);
+            mouse_event(8, 0, 0, 0, UIntPtr.Zero); mouse_event(16, 0, 0, 0, UIntPtr.Zero);
+            await Task.Delay(250);
+            Check(!menu.Visible && !settings.Visible && controller.Settings.WidgetEnabled &&
+                controller.ActiveProfile == clickProfile && Application.OpenForms.Count == 3,
+                "Left/double-left/right widget label clicks open no menu and cannot hide or exit");
+            Shot("rc3-widget-clicks", screen);
             SetCursorPos(position.X + 268, position.Y + 30);
             var dragBounds = new Rectangle(position.X - 10, position.Y - 10, widget.Width + 44, widget.Height + 40);
             Shot("after-drag-000", dragBounds);

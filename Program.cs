@@ -93,7 +93,11 @@ sealed class TrayApplicationContext : ApplicationContext
         _settingsWindow = new GlassWindow(_controller, ResetWidgetPosition, ExitApplication, settingsSurface: true, openMain: ShowMainWindow);
         _mainWindow = new GlassWindow(_controller, ResetWidgetPosition, ExitApplication, openSettings: ShowSettings);
         _mainWindow.CaptureMode = _settingsWindow.CaptureMode = captureOutput != null || previewOutput != null;
-        _widgetForm = new DesktopWidgetForm(_controller, ShowSettings, ExitApplication);
+        _widgetForm = new DesktopWidgetForm(_controller);
+        _mainWindow.WidgetBounds = () => _controller.Settings.WidgetEnabled
+            ? new Rectangle(_widgetForm.DesktopScreenPosition, _widgetForm.Size) : Rectangle.Empty;
+        _settingsWindow.WidgetBounds = () => new Rectangle(_widgetForm.DesktopScreenPosition, _widgetForm.Size);
+        _widgetForm.DesktopBoundsChanged += _mainWindow.RepositionMenu;
         _trayManager = new TrayManager(_controller, ShowMainWindow, ExitApplication);
 
         _ = _mainWindow.Handle;
@@ -132,6 +136,7 @@ sealed class TrayApplicationContext : ApplicationContext
     {
         _controller.UpdateSettings(s =>
         {
+            s.WidgetCorner = "free";
             s.WidgetX = null;
             s.WidgetY = null;
             s.WidgetEnabled = true;

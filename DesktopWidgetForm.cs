@@ -9,8 +9,7 @@ namespace RyzenTempGlass;
 sealed class DesktopWidgetForm : Form
 {
     readonly RyzenController _controller;
-    readonly Action _openMainWindow;
-    readonly ContextMenuStrip _menu;
+    internal event Action? DesktopBoundsChanged;
     readonly Timer _timer;
     Point _screenPosition, _mouseDown, _dragOrigin;
     int _hover = -1, _pressed = -1;
@@ -30,10 +29,9 @@ sealed class DesktopWidgetForm : Form
     internal int InitialPresentError { get; private set; }
     internal string? RenderDiagnosticPath;
 
-    public DesktopWidgetForm(RyzenController controller, Action openMainWindow, Action exitApp)
+    public DesktopWidgetForm(RyzenController controller)
     {
         _controller = controller;
-        _openMainWindow = openMainWindow;
         Text = "Ryzen Temp — Виджет рабочего стола";
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
@@ -41,16 +39,6 @@ sealed class DesktopWidgetForm : Form
         AutoScaleMode = AutoScaleMode.None;
         ShowInTaskbar = false;
         _screenPosition = controller.Settings.GetSafeWidgetLocation(Size);
-        _menu = new ContextMenuStrip
-        {
-            Renderer = new DarkMenuRenderer(), ShowImageMargin = false,
-            Font = new Font("Segoe UI", 10), Padding = new Padding(6)
-        };
-        _menu.Items.Add("Настроить внешний вид…", null, (_, _) => _openMainWindow());
-        _menu.Items.Add("Вернуть прежний план", null, (_, _) => _ = _controller.ApplyProfileAsync("R"));
-        _menu.Items.Add(new ToolStripSeparator());
-        _menu.Items.Add("Скрыть виджет", null, (_, _) => _controller.UpdateSettings(s => s.WidgetEnabled = false));
-        _menu.Items.Add("Выход", null, (_, _) => exitApp());
         _controller.StateChanged += RefreshGlass;
         _controller.SettingsChanged += SyncSettings;
         _timer = new Timer { Interval = 2000 };
@@ -63,6 +51,9 @@ sealed class DesktopWidgetForm : Form
             if (!controller.Settings.WidgetEnabled) return;
             if (!Visible) Show();
             else if (!DesktopHost.Attach(Handle)) Hide();
+            // Re-resolve pinned positions after taskbar/resolution/monitor changes.
+            var safe = controller.Settings.GetSafeWidgetLocation(Size);
+            if (safe != _screenPosition) { SetDesktopPosition(safe); RefreshGlass(); }
             bool desktop = DesktopLoadMonitor.IsDesktopForeground;
             int generation = WallpaperGlass.Generation;
             if (generation != _wallpaperGeneration || (desktop && !_wasDesktop)) RefreshGlass();
@@ -95,7 +86,6 @@ sealed class DesktopWidgetForm : Form
     }
 
     internal Point DesktopScreenPosition => _screenPosition;
-    internal void ShowMenuForCapture(Point position) => _menu.Show(position);
     internal void SetResourcePause(bool paused)
     {
         if (_resourcePaused == paused) return;
@@ -106,12 +96,14 @@ sealed class DesktopWidgetForm : Form
 
     void SetDesktopPosition(Point screen)
     {
+        bool moved = _screenPosition != screen;
         _screenPosition = screen;
         var client = screen;
         var parent = DesktopHost.GetParent(Handle);
         if (parent != IntPtr.Zero) DesktopHost.ScreenToClient(parent, ref client);
         // NOREDRAW preserves the layered surface while moving; WinForms must not erase it.
         DesktopHost.SetWindowPos(Handle, IntPtr.Zero, client.X, client.Y, Width, Height, 0x0010 | 0x0008);
+        if (moved) DesktopBoundsChanged?.Invoke();
     }
 
     public void SyncPositionFromSettings() => SetDesktopPosition(_controller.Settings.GetSafeWidgetLocation(Size));
@@ -127,6 +119,7 @@ sealed class DesktopWidgetForm : Form
         if (IsDisposed) return;
         ApplySize();
         SyncPositionFromSettings();
+        DesktopBoundsChanged?.Invoke();
         if (!_controller.Settings.PauseWidgetUnderLoad) SetResourcePause(false);
         if (_controller.Settings.WidgetEnabled && !_resourcePaused)
         {
@@ -160,7 +153,7 @@ sealed class DesktopWidgetForm : Form
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        if (e.Button == MouseButtons.Left && Capture && !_controller.Settings.WidgetLocked)
+        if (e.Button == MouseButtons.Left && Capture && !_controller.Settings.WidgetLocked && _controller.Settings.WidgetCorner == "free")
         {
             var delta = new Size(MousePosition.X - _mouseDown.X, MousePosition.Y - _mouseDown.Y);
             if (!_dragging && (Math.Abs(delta.Width) > 5 || Math.Abs(delta.Height) > 5))
@@ -183,7 +176,6 @@ sealed class DesktopWidgetForm : Form
     {
         base.OnMouseUp(e);
         Capture = false;
-        if (e.Button == MouseButtons.Right) { _menu.Show(MousePosition); return; }
         if (e.Button != MouseButtons.Left) return;
         bool dragged = _dragging;
         _dragging = false;
@@ -195,7 +187,6 @@ sealed class DesktopWidgetForm : Form
         }
         else if (_pressed >= 0 && _pressed == HitButton(e.Location) && !_controller.IsBusy)
             _ = _controller.ApplyProfileAsync(RyzenController.Profiles[_pressed].Key);
-        else if (e.Clicks == 2 && _controller.Settings.WidgetLabel && e.Location.X > 216 * ScaleFactor) _openMainWindow();
         _pressed = -1; _dragging = false;
         RefreshGlass();
     }
@@ -422,7 +413,7 @@ sealed class DesktopWidgetForm : Form
     }
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { _controller.StateChanged -= RefreshGlass; _controller.SettingsChanged -= SyncSettings; _timer.Dispose(); _menu.Dispose(); }
+        if (disposing) { _controller.StateChanged -= RefreshGlass; _controller.SettingsChanged -= SyncSettings; _timer.Dispose(); }
         base.Dispose(disposing);
     }
 }

@@ -23,6 +23,8 @@ public sealed class AppSettings
     public bool SmartTransparency { get; set; } = true;
     public bool WidgetLabel { get; set; } = true;
     public bool WidgetLocked { get; set; }
+    public string WidgetCorner { get; set; } = "free";
+    public string? WidgetScreen { get; set; }
     public int WidgetScale { get; set; } = 100;
     public bool WallpaperColor { get; set; } = true;
     public string CustomColor { get; set; } = "#982ed8";
@@ -32,6 +34,7 @@ public sealed class AppSettings
 
     public void NormalizeAppearance()
     {
+        if (WidgetCorner is not ("free" or "top-right" or "top-left" or "bottom-right" or "bottom-left")) WidgetCorner = "free";
         WidgetOpacity = Math.Clamp(WidgetOpacity, 25, 90);
         if (WidgetMaterial is not ("crystal" or "frost" or "smoke"))
             WidgetMaterial = "crystal";
@@ -120,6 +123,11 @@ public sealed class AppSettings
 
     public Point GetSafeWidgetLocation(Size widgetSize)
     {
+        if (WidgetCorner != "free")
+        {
+            var screen = Screen.AllScreens.FirstOrDefault(s => s.DeviceName == WidgetScreen) ?? Screen.PrimaryScreen;
+            return SurfacePlacement.Corner(screen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080), widgetSize, WidgetCorner);
+        }
         if (WidgetX.HasValue && WidgetY.HasValue)
         {
             var candidate = new Rectangle(WidgetX.Value, WidgetY.Value, widgetSize.Width, widgetSize.Height);
