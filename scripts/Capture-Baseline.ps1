@@ -20,6 +20,11 @@ try {
             SetCursorPos(clickPoint.X + 270, clickPoint.Y + 30);
             mouse_event(8, 0, 0, 0, UIntPtr.Zero); mouse_event(16, 0, 0, 0, UIntPtr.Zero);
             await Task.Delay(300);
+            // Render the actual old menu through RC2's capture seam. This is
+            // surface evidence, not a recording of the owner's original click.
+            widget.ShowMenuForCapture(new Point(Screen.PrimaryScreen!.WorkingArea.Right - 350,
+                Screen.PrimaryScreen!.WorkingArea.Bottom - 310));
+            await Task.Delay(300);
             Shot("rc3-widget-clicks", screen);
             System.Windows.Forms.SendKeys.SendWait("{ESC}");
             menu.ShowAndActivate();

@@ -15,7 +15,11 @@
   после удаления нашего меню DefWindowProc передаёт WM_CONTEXTMENU в Explorer,
   открывая уже меню рабочего стола и съедая следующий drag. Теперь WM_CONTEXTMENU
   поглощается на виджете; native assertion проверяет реальный hit target после ПКМ.
-  Ожидается повторный Windows CI.
+  Повторный Windows CI `48791223729` green: 49/49 xUnit, 71 native/GUI,
+  Preview 0–3/R guard; exact app commit `898d02a516e8e49985f5aa86c4a2b4a5fa9203e6`.
+  PNG просмотрены: ПКМ больше не открывает ни наше, ни Explorer-меню, drag сохранён.
+  Последний шаг — повторная съёмка поверхности старого меню через native capture
+  seam RC2 (первый снятый клик не оставил меню на снимке), затем prerelease.
 - **11.12 06:33 UTC, просьба владельца «покажи, как будет выглядеть на моём ПК»:** добавлен ручной workflow `owner-desktop-preview.yml` (только workflow_dispatch): тот же fixture `--capture` RC2, но обоями служит его снимок `docs/design-v5/desktop-real.png`, экран по возможности 1920×1080 (`Prepare-Desktop.ps1 -Wallpaper -Width -Height`, без параметров поведение build.yml прежнее). Это картинки на его обоях с Windows Server, не его Windows 11 и не аппаратный тест.
 - **RC2 опубликован 11.12.2026, 00:05 UTC:** [v4.0.0-rc.2](https://github.com/mopretyy/RyzenTempGlass/releases/tag/v4.0.0-rc.2), exact binary target `b9ebd4d2d2f8dbc346771a13fd5fd312a2cfe572`. [Финальный CI 48677512380](https://github.com/mopretyy/RyzenTempGlass/actions/runs/48677512380) green: 38/38 xUnit, 64/64 GUI/native, Preview guard всех 0–3/R. В том числе настоящий fullscreen → пауза только виджета без смены профиля, opt-out, held drag через maintenance tick без periodic backing swap, zero idle presents. Просмотрены native PNG и кадры drag; в release 8 assets: 2 exe, review.zip, SHA256, 2 annotated PNG, GIF, MP4. Все 8 GitHub asset digests совпали. Оба exe 1 555 923 байта, SHA256 `a3c5d18958ab7a9e27bc7b4055031d4b2c27109c79b714d193e9d1dcb1a8fa4e`. Это CI/fixture, **не подтверждение на ПК владельца**. Следующий шаг — `docs/RELEASE-rc2.md`; сначала закрыть старый экземпляр, Preview не переименовывать. Настоящая скорость внешнего RyzenAdj не измерена; длительность команды теперь в настройках → подключение.
 - **Первый RC2 Windows CI green:** commit `59e2b881561a9fd4136fac1ca0950507c49177f9`, [run48676709487](https://github.com/mopretyy/RyzenTempGlass/actions/runs/48676709487):38/38 xUnit,59/59 GUI/native, Preview0–3/R guard. Настоящие Windows PNG picker/капсулы/ПКМ/меню просмотрены: подпись читаема, геометрия совпадает, DWM на Server по-прежнему плотный fallback. Baseline именно неизменённый tag RC1 на том же runner. Добавлены отдельный held-drag regression (через tick2с), native motion PNG/полные названия всех режимов и `docs/RELEASE-rc2.md`; финальный CI проверит exact release head. На ПК владельца действий не было.
@@ -122,8 +126,13 @@ powershell.exe -NoLogo -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypa
 - Финальная передача: вместо противоречивых накопленных статусов этот файл структурирован заново; исходный HANDOFF целиком сохранён в HISTORY. Причина — другой аккаунт/ИИ должен продолжить только по репозиторию. Код после зелёного baccf0f не менялся, финальный CI повторяет проверки на документационном commit.
 
 ## Журнал v4
+- RC3, шаг3: `898d02a` / Windows CI48791223729 green49unit/71native/Preview,
+  все screenshots просмотрены. Для честного before/after старого меню baseline
+  вызывает существующий `ShowMenuForCapture` неизменённого RC2: это native UI,
+  не воспроизведение голосового эпизода владельца. Уточнение затрагивает только
+  capture-скрипт/документацию, UI/движок не меняются. Повторный финальный CI.
 - RC3, шаг2: первый Windows CI 48790584581 не green — не скрывали провал:
-  50 xUnit прошли, остановка на native drag. Просмотр after-drag-000 выявил
+  49 xUnit прошли, остановка на native drag. Просмотр after-drag-000 выявил
   системное меню Explorer вместо удалённого меню приложения: WM_CONTEXTMENU
   у child по умолчанию передаётся родителю. Добавлен явный consume сообщения,
   усилена проверка настоящего WindowFromPoint после ПКМ; повторяется CI.
