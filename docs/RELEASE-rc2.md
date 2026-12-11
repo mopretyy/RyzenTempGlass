@@ -1,5 +1,12 @@
 # Ryzen Temp v4.0.0-rc.2 · тестовый выпуск
 
+**Опубликован 11.12.2026, 00:05 UTC:** [скачать RC2](https://github.com/mopretyy/RyzenTempGlass/releases/tag/v4.0.0-rc.2).
+Exact binary commit `b9ebd4d2d2f8dbc346771a13fd5fd312a2cfe572`,
+[Windows CI 48677512380](https://github.com/mopretyy/RyzenTempGlass/actions/runs/48677512380):
+38/38 xUnit, 64/64 GUI/native, Preview guard 0–3/R. Только fixture, не железо владельца.
+Восемь assets и SHA256 подтверждены GitHub API. Оба exe 1 555 923 байта, SHA256
+`a3c5d18958ab7a9e27bc7b4055031d4b2c27109c79b714d193e9d1dcb1a8fa4e`.
+
 ## Что изменилось
 - При перетаскивании стекло становится ровным полупрозрачным; линза возвращается
   при отпускании. Кусок обоев больше не перескакивает по таймеру.
