@@ -288,16 +288,16 @@ sealed class DesktopWidgetForm : Form
                     DrawGlyph(g, i, r, Color.FromArgb(110, Color.Black));
                     g.Restore(shadow);
                 }
-                if (fluent)
+                if (fluent && i != 2)
                 {
                     using var candidate = new Font("Segoe Fluent Icons", 22, FontStyle.Regular, GraphicsUnit.Pixel);
                     using var icons = candidate.Name == "Segoe Fluent Icons" ? (Font)candidate.Clone() : new Font("Segoe MDL2 Assets", 22, FontStyle.Regular, GraphicsUnit.Pixel);
                     using var ink = new SolidBrush(selected ? Color.FromArgb(39, 35, 46) : Color.FromArgb(245, 245, 247));
                     using var centered = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
                     // Installed Windows font only; no font files redistributed.
-                    g.DrawString(new[] { "\uE850", "\uE708", "\uE793", "\uE945" }[i], icons, ink, r, centered);
+                    g.DrawString(new[] { "\uE859", "\uE708", "\uE793", "\uE945" }[i], icons, ink, r, centered);
                 }
-                else DrawGlyph(g, i, r, selected ? Color.FromArgb(23, 22, 28) : Color.FromArgb(250, Color.White));
+                else DrawGlyph(g, i, r, selected ? (fluent ? Color.FromArgb(39, 35, 46) : Color.FromArgb(23, 22, 28)) : Color.FromArgb(250, Color.White));
                 if (_controller.IsBusy && _controller.BusyKey == p.Key)
                 {
                     using var pen = new Pen(selected ? Color.FromArgb(90, 23, 22, 28) : Color.FromArgb(190, Color.White), 1.5f);
