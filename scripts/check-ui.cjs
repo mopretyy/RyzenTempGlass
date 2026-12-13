@@ -76,6 +76,24 @@ const {pathToFileURL}=require('node:url');
   assert.equal(await page.locator('#toast').isVisible(),false,'Retry replaced stale error');
   await fail();await host({profileError:true});assert(await page.locator('#toast').isVisible());
   await host({profileError:false});assert(await page.locator('#toast').isHidden(),'Successful command outside menu');
+  // MenuBounds can choose a narrow side gap. Include the compact alert layout.
+  for(const width of [280,300,320,336,344]){
+   await page.setViewportSize({width,height:225});
+   for(const bad of [false,true]){
+    if(bad)await fail();
+    assert(await page.evaluate(()=>{
+     const home=document.getElementById('home-page');
+     return home.scrollWidth<=home.clientWidth&&Array.from(document.querySelectorAll('.mode')).every(button=>{
+      const r=button.getBoundingClientRect();
+      return button.scrollWidth<=button.clientWidth&&Array.from(button.querySelectorAll('strong,small')).every(label=>{
+       const t=label.getBoundingClientRect();
+       return t.left>=r.left&&t.right<=r.right&&t.top>=r.top&&t.bottom<=r.bottom;
+      });
+     });
+    }),`${widgetStyle} mode label outside ${width}px tile layout, alert: ${bad}`);
+    if(bad)await page.keyboard.press('Escape');
+   }
+  }
   await page.setViewportSize({width:360,height:215});
   await page.click('#exit-main');assert.equal((await take()).at(-1).cmd,'exitApp');
   assert(await page.locator('#home-page').evaluate(el=>el.clientHeight===innerHeight&&el.scrollTop>0&&el.scrollWidth<=el.clientWidth));

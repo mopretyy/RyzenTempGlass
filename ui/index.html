@@ -112,7 +112,6 @@ input[type=text]{color:var(--text);background:rgba(0,0,0,.16);border:1px solid r
 #home-page:has(#toast:not([hidden])) .menu{padding-top:4px}
 #home-page:has(#toast:not([hidden])) .menu button{height:24px;padding-block:3px}
 @media(max-width:500px){#appearance-status{text-align:center}}
-@media(max-width:336px){.mode,.windows11 .mode{gap:6px;padding-inline:6px}.mode strong,.windows11 .mode strong{white-space:normal;font-size:12px}.quick .row{gap:6px;padding-inline:8px;font-size:12px}}
 @media(max-width:500px){.settings-body{padding:0 12px 16px}.indent{padding-left:12px}.settings-body .row{gap:8px}.ic{width:22px;height:22px}.segments button{padding:4px 7px}.auto-row{flex-wrap:wrap}.colors{gap:6px}.color-row{flex-wrap:wrap}.path-note{padding-left:12px}.path-field{padding-left:0}.menu-tint-row{flex-wrap:wrap}.menu-tint-row .segments{max-width:100%}.style-trigger{width:210px;font-size:11px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(forced-colors:active){.group,.mode,.glass{border:1px solid CanvasText}.switch,.btn,.segments button{border:1px solid ButtonText}.mode.on{outline:2px solid Highlight}}
@@ -175,6 +174,14 @@ body.windows11{--text:#f5f5f7;--muted:#b9b8c3;--line:#3d3a44;--surface:#302e37;-
 .windows11 .g[data-icon=half]:after,.windows11 .g[data-icon=exit]:after{display:none}
 .windows11 .g[data-icon=exit] svg:not(.fluent-exit){display:none}
 
+/* A wrapped title needs three lines including its subtitle, even in the error layout. */
+@media(max-width:350px){
+ #home-page .mode{gap:6px;padding-inline:6px;min-height:56px}
+ #home-page .mode strong{white-space:normal;font-size:12px}
+ #home-page .mode small{margin-top:0}
+ #home-page .quick .row{gap:6px;padding-inline:8px;font-size:12px}
+ #home-page:has(#toast:not([hidden])) .mode.on:before{top:17px}
+}
 </style>
 </head>
 <body>
