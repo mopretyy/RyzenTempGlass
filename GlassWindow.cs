@@ -297,7 +297,7 @@ sealed class GlassWindow : Form
     {
         if (!result.Success)
         {
-            _ = SendAsync(new { type = "toast", detail = result.Detail, bad = true });
+            _ = SendAsync(new { type = "toast", source = "profile", detail = result.Detail, bad = true });
         }
         else if (result.BrightnessWarning ||
                  System.Text.RegularExpressions.Regex.IsMatch(result.Detail, "не подтвержд", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
@@ -314,6 +314,7 @@ sealed class GlassWindow : Form
             activeKey = _controller.ActiveProfile,
             busy = _controller.IsBusy,
             busyKey = _controller.BusyKey,
+            profileError = _controller.LastMessageIsError,
             widgetEnabled = _controller.Settings.WidgetEnabled,
             widgetOpacity = _controller.Settings.WidgetOpacity,
             widgetMaterial = _controller.Settings.WidgetMaterial,

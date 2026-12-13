@@ -48,6 +48,25 @@ internal static class WindowsCapture
         async Task Ui(GlassWindow w, string script) { await w.ExecuteUiAsync(script); await Task.Delay(300); }
         async Task Click(GlassWindow w, string id) => await Ui(w, $"document.getElementById({JsonSerializer.Serialize(id)}).click()");
         void Shot(string name, Rectangle bounds) => Screenshot(Path.Combine(output, name + ".png"), bounds);
+        async Task CheckRestoreHover(string style)
+        {
+            var center = JsonSerializer.Deserialize<int[]>(await menu.ExecuteUiAsync(
+                "(() => {const r=document.querySelector('#restore').getBoundingClientRect(); return [Math.round(r.x+r.width/2),Math.round(r.y+r.height/2)]})()"))!;
+            var point = menu.PointToScreen(new Point(menu.LogicalToDeviceUnits(center[0]), menu.LogicalToDeviceUnits(center[1])));
+            SetCursorPos(point.X, point.Y);
+            await Task.Delay(300);
+            Check(await menu.ExecuteUiAsync("""
+                (() => {
+                  const row=document.querySelector('#restore'), group=row.parentElement;
+                  return row.matches(':hover') && row.getBoundingClientRect().bottom===group.getBoundingClientRect().bottom &&
+                    getComputedStyle(row).borderBottomLeftRadius===getComputedStyle(group).borderBottomLeftRadius &&
+                    getComputedStyle(group).overflow==='hidden';
+                })()
+                """) == "true", "Restore highlight follows rounded group: " + style);
+            Shot("rc5-hover-" + style, menu.Bounds);
+            SetCursorPos(0, 0);
+            await Task.Delay(200);
+        }
         var screen = Screen.PrimaryScreen!.Bounds;
         try
         {
@@ -79,6 +98,7 @@ internal static class WindowsCapture
             await Click(menu, "mode-2");
             await Wait(() => !controller.IsBusy && controller.ActiveProfile == "2", "Balance selected for review");
             Shot("after-main-menu", menu.Bounds);
+            await CheckRestoreHover("glass");
             Shot("after-three-surfaces-desktop", screen);
             await Click(menu, "nav-settings");
             await Wait(() => settings.Visible && (settings.IsUiReady || settings.InitializationError != null), "Main menu opens separate settings window");
@@ -97,6 +117,9 @@ internal static class WindowsCapture
                 await Ui(settings, $"document.getElementById('widget-style').value='{style}';document.getElementById('widget-style').dispatchEvent(new Event('change'))");
                 Check(controller.Settings.WidgetStyle == style, "Style saved through settings: " + style);
                 Check(AppSettings.Load(controller.Settings.StoragePath).WidgetStyle == style, "Style persisted: " + style);
+                bool fixedColour = style is "black" or "clear-glass" or "windows11";
+                Check(await settings.ExecuteUiAsync("Array.from(document.querySelectorAll('.swatch,#custom-color')).every(el=>el.disabled===" +
+                    JsonSerializer.Serialize(fixedColour) + ")") == "true", "Palette availability matches material: " + style);
                 Shot("after-settings-" + style, settings.Bounds);
                 if (style == "windows11")
                 {
@@ -105,6 +128,7 @@ internal static class WindowsCapture
                     await Task.Delay(350);
                     Check(await menu.ExecuteUiAsync("document.body.classList.contains('windows11')") == "true", "Windows 11 main menu theme synchronized");
                     Shot("rc4-windows11-menu", menu.Bounds);
+                    await CheckRestoreHover("windows11");
                     Shot("rc4-windows11-desktop", screen);
                     await Click(menu, "nav-settings");
                     await Task.Delay(350);
@@ -161,7 +185,21 @@ internal static class WindowsCapture
             await Ui(settings, "document.getElementById('custom-color').value='#327a68';document.getElementById('custom-color').dispatchEvent(new Event('change'))");
             Check(!controller.Settings.WallpaperColor && controller.Settings.CustomColor == "#327a68", "Custom color saved without wallpaper override");
             var original = controller.Settings.RyzenAdjPath;
-            await Ui(settings, $"document.getElementById('inp-path').value={JsonSerializer.Serialize(Path.Combine(output, "missing"))};document.getElementById('save-path').click()");
+            string missingPath = JsonSerializer.Serialize(Path.Combine(output, "missing"));
+            await Ui(settings, $$"""
+                (() => {
+                  selectTab('connection');
+                  const field=document.getElementById('inp-path');
+                  field.focus();field.value={{missingPath}};field.dispatchEvent(new Event('input'));
+                  document.getElementById('save-path').focus();
+                })()
+                """);
+            await Task.Delay(5500); // Cover the 5-second state refresh in the actual WebView.
+            Check(await settings.ExecuteUiAsync($"document.getElementById('inp-path').value==={missingPath}") == "true",
+                "Unsaved RyzenAdj path survives focus change and a timer tick");
+            Shot("rc5-path-draft", settings.Bounds);
+            await Click(settings, "save-path");
+            Check(controller.Settings.RyzenAdjPath == Path.Combine(output, "missing"), "Save received the typed path");
             Check(!controller.Settings.ScriptExists(), "Invalid engine path detected");
             menu.ShowAndActivate();
             await Click(menu, "connect-main");
@@ -170,9 +208,22 @@ internal static class WindowsCapture
             var activeBeforeMissingScript = controller.ActiveProfile;
             await Click(menu, "mode-1");
             Check(controller.LastMessageIsError && controller.ActiveProfile == activeBeforeMissingScript, "Missing script cannot change active profile");
+            Check(await menu.ExecuteUiAsync("""
+                !document.getElementById('toast').hidden &&
+                ['nav-settings','exit-main','connect-main','restore','mode-1','toast-close'].every(id=>{
+                  const el=document.getElementById(id),r=el.getBoundingClientRect();
+                  return r.top>=0 && r.bottom<=innerHeight && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+                })
+                """) == "true", "Error leaves settings, exit, connection, modes, restore and close accessible");
             Shot("after-error", menu.Bounds);
             await Ui(settings, $"document.getElementById('inp-path').value={JsonSerializer.Serialize(original)};document.getElementById('save-path').click()");
             Check(controller.Settings.ScriptExists(), "Engine fixture path restored");
+            await Click(menu, "mode-3");
+            await Wait(() => !controller.IsBusy && controller.ActiveProfile == "3", "Retry after fixing path reaches fixture");
+            await Task.Delay(300);
+            Check(await menu.ExecuteUiAsync("document.getElementById('toast').hidden") == "true",
+                "No stale error after successful retry");
+            Shot("rc5-retry", menu.Bounds);
             controller.UpdateSettings(s => { s.WidgetStyle = "wallpaper-glass"; s.WidgetOpacity = 62; s.SmartTransparency = true; s.WallpaperColor = true; });
             settings.ShowAndActivate();
             await Ui(settings, "document.getElementById('toast').hidden=true;document.getElementById('settings-scroll').scrollTop=0");

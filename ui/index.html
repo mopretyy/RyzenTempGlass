@@ -15,7 +15,8 @@ button,input,select{font:inherit}
 button{color:inherit;cursor:pointer;border:0;text-align:left}
 button:disabled,input:disabled{cursor:default;opacity:.42}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #fff;outline-offset:3px}
-button:hover:not(:disabled){background-color:rgba(255,255,255,.12)}
+button:hover:not(:disabled):where(:not(.swatch,.switch)){background-color:rgba(255,255,255,.12)}
+:is(.swatch,.switch):hover:not(:disabled,:focus-visible,[aria-pressed=true]){outline:1px solid var(--muted);outline-offset:2px}
 button:active:not(:disabled){filter:brightness(.86)}
 button,input,select{transition:background-color .12s}
 [hidden]{display:none!important}
@@ -25,7 +26,7 @@ button,input,select{transition:background-color .12s}
 .glass:before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;background:linear-gradient(175deg,rgba(255,255,255,.075),transparent 42%)}
 .glass:after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;padding:1px;background:linear-gradient(140deg,rgba(255,255,255,.22),rgba(255,255,255,.08) 28%,rgba(255,255,255,.025) 52%,rgba(255,255,255,.06) 78%,rgba(255,255,255,.14));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
 .group,.mode{border-radius:14px;background:var(--surface);box-shadow:inset 0 1px 1px rgba(255,255,255,.18),inset 0 -1px 2px rgba(255,255,255,.035)}
-#home-page{width:min(100%,360px);height:354px;padding:10px 12px 8px;border-radius:8px;overflow:auto;scrollbar-width:thin;scrollbar-color:#ffffff30 transparent}
+#home-page{width:min(100%,360px);height:min(100dvh,354px);padding:10px 12px 8px;border-radius:8px;overflow:auto;scrollbar-width:thin;scrollbar-color:#ffffff30 transparent}
 .main-header{display:flex;align-items:center;justify-content:space-between;padding:2px 6px 12px;font-size:13px;font-weight:600;min-height:32px}
 #active-name{color:var(--muted);font-weight:500}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -34,7 +35,9 @@ button,input,select{transition:background-color .12s}
 .mode strong{display:block;font-size:13px;font-weight:600;white-space:nowrap}.mode small{display:block;font-size:11px;color:var(--muted);margin-top:1px}
 .mode.on{background:rgba(255,255,255,.13)}.mode.on .circle{background:linear-gradient(180deg,#fff,#e9e8ef);color:#1c1c1e}
 .mode.wait .circle{outline:1.5px solid rgba(255,255,255,.8);outline-offset:2px}
-.quick{margin-top:8px;padding:4px 0}
+.quick{margin-top:8px;overflow:hidden}
+.quick .row{min-height:44px}
+#restore{border-bottom-left-radius:inherit;border-bottom-right-radius:inherit;outline-offset:-4px}
 .row{display:flex;align-items:center;gap:10px;min-height:40px;padding:8px 12px}
 .row+.row{border-top:.5px solid var(--line)}
 .row>label,.row>.label{min-width:0;flex:1}
@@ -47,12 +50,12 @@ button,input,select{transition:background-color .12s}
 .menu .g{color:rgba(255,255,255,.7)}
 .warning{font-size:10px;color:#e4c7a2;padding:3px 8px 0}
 .warning button{font-size:inherit;background:none;color:inherit;text-decoration:underline;padding:0}
-#settings-page{width:min(100%,580px);height:100dvh;max-height:740px;min-height:260px;border-radius:8px;overflow:hidden;background:rgba(var(--glass-rgb,22,21,28),.60)}
-.titlebar{position:relative;height:46px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600}
+#settings-page{display:flex;flex-direction:column;width:min(100%,580px);height:100dvh;max-height:740px;min-height:260px;border-radius:8px;overflow:hidden;background:rgba(var(--glass-rgb,22,21,28),.60)}
+.titlebar{flex:none;position:relative;height:46px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600}
 .window-button{position:absolute;top:13px;right:14px;width:22px;height:22px;border-radius:50%;padding:4px;background:rgba(255,255,255,.12);color:rgba(255,255,255,.75)}
 .window-button .g{width:14px;height:14px}
 .back{left:14px;right:auto;background:none}
-.settings-body{height:calc(100% - 46px);overflow:auto;overscroll-behavior:contain;padding:0 20px 18px;scrollbar-width:thin;scrollbar-color:#ffffff30 transparent}
+.settings-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 20px 18px;scrollbar-width:thin;scrollbar-color:#ffffff30 transparent}
 .section-title{font-size:11px;font-weight:600;color:var(--muted);margin:12px 10px 6px}
 .settings-body .row{min-height:40px;font-size:13px;font-weight:500}
 .ic{width:26px;height:26px;border-radius:7px;background:rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;flex:none}
@@ -78,6 +81,8 @@ output{font-variant-numeric:tabular-nums;color:var(--muted);width:38px;text-alig
 .swatch[aria-pressed=true]{box-shadow:0 0 0 2px #16151c,0 0 0 3.5px #fff}
 .color-picker{position:relative;display:flex;align-items:center;font-size:12px;color:var(--muted);cursor:pointer;padding:4px}
 #custom-color{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.color-picker:has(:disabled){opacity:.42;cursor:default}
+#custom-color:disabled{cursor:default}
 .color-picker:focus-within{outline:2px solid white;border-radius:4px}
 .btn{background:rgba(255,255,255,.12);border-radius:6px;padding:5px 10px;font-size:12px;text-align:center;white-space:nowrap}
 .path-row{flex-wrap:wrap}
@@ -87,9 +92,27 @@ input[type=text]{color:var(--text);background:rgba(0,0,0,.16);border:1px solid r
 .path-note{padding:0 12px 8px 48px;font-size:10px;color:var(--muted);line-height:1.4}
 .settings-footer{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:13px 2px 0}
 .link{background:none;color:var(--muted);padding:3px;font-size:11px}
-#toast{position:fixed;z-index:10;bottom:12px;left:12px;width:calc(100% - 24px);max-width:552px;padding:12px 36px 12px 14px;border:1px solid #ffffff40;border-radius:12px;background:#302f36;box-shadow:0 8px 25px #0005;user-select:text;font-size:12px;line-height:1.5;max-height:150px;overflow:auto}
+/* Alerts take their own space. Long script output scrolls separately from the controls. */
+#toast{flex:none;display:flex;align-items:center;gap:6px;margin:0 16px 6px;padding:7px 8px 7px 11px;border:1px solid #ffffff40;border-radius:10px;background:#302f36;font-size:12px;line-height:16px}
 #toast.bad{background:#3b302c;border-color:#a18770}
-#toast-close{position:absolute;right:5px;top:5px;background:none;padding:5px}
+#toast-text{flex:1;min-width:0;max-height:96px;overflow:auto;scrollbar-width:thin;overflow-wrap:anywhere;user-select:text}
+#toast-close{flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:5px;background:none;padding:0}
+#home-page #toast{min-height:52px;margin:6px 0 0;padding:6px 7px 6px 10px;font-size:11px;line-height:15px}
+#home-page #toast-text{max-height:45px}
+#toast.bad[data-source=profile]:not([hidden])~#script-warn span{display:none}
+#toast.bad[data-source=profile]:not([hidden])~#script-warn{font-size:12px;padding-left:14px}
+#home-page:has(#toast:not([hidden])){padding-block:6px}
+#home-page:has(#toast:not([hidden])) .main-header{height:26px;min-height:26px;padding-block:0 4px}
+#home-page:has(#toast:not([hidden])) .grid{row-gap:6px}
+#home-page:has(#toast:not([hidden])) .mode{height:44px;padding-block:4px}
+#home-page:has(#toast:not([hidden])) .mode small{margin-top:0}
+#home-page:has(#toast:not([hidden])) .mode.on:before{top:11px}
+#home-page:has(#toast:not([hidden])) .quick{margin-top:6px}
+#home-page:has(#toast:not([hidden])) .quick .row{min-height:36px;padding-block:5px}
+#home-page:has(#toast:not([hidden])) .menu{padding-top:4px}
+#home-page:has(#toast:not([hidden])) .menu button{height:24px;padding-block:3px}
+@media(max-width:500px){#appearance-status{text-align:center}}
+@media(max-width:336px){.mode,.windows11 .mode{gap:6px;padding-inline:6px}.mode strong,.windows11 .mode strong{white-space:normal;font-size:12px}.quick .row{gap:6px;padding-inline:8px;font-size:12px}}
 @media(max-width:500px){.settings-body{padding:0 12px 16px}.indent{padding-left:12px}.settings-body .row{gap:8px}.ic{width:22px;height:22px}.segments button{padding:4px 7px}.auto-row{flex-wrap:wrap}.colors{gap:6px}.color-row{flex-wrap:wrap}.path-note{padding-left:12px}.path-field{padding-left:0}.menu-tint-row{flex-wrap:wrap}.menu-tint-row .segments{max-width:100%}.style-trigger{width:210px;font-size:11px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(forced-colors:active){.group,.mode,.glass{border:1px solid CanvasText}.switch,.btn,.segments button{border:1px solid ButtonText}.mode.on{outline:2px solid Highlight}}
@@ -111,7 +134,7 @@ body.windows11{--text:#f5f5f7;--muted:#b9b8c3;--line:#3d3a44;--surface:#302e37;-
 .windows11 .mode strong{font-size:13px}
 .windows11 .mode small{margin-top:5px}
 .windows11 .quick{margin-top:14px;padding:0}
-.windows11 .quick .row{height:42px;padding:8px 12px;font-size:12px}
+.windows11 .quick .row{min-height:42px;padding:8px 12px;font-size:12px}
 .windows11 .menu{padding:8px 0 0}
 .windows11 .menu button{height:28px;font-size:12px;border-radius:4px}
 .windows11 #home-page:has(.warning:not([hidden])) .menu button{height:23px}
@@ -127,7 +150,6 @@ body.windows11{--text:#f5f5f7;--muted:#b9b8c3;--line:#3d3a44;--surface:#302e37;-
 .windows11 .titlebar{height:50px;justify-content:flex-start;padding-left:52px;font-size:16px}
 .windows11 .window-button{top:10px;right:12px;width:30px;height:30px;border-radius:4px;background:none;padding:6px}
 .windows11 .window-button.back{left:12px;right:auto}
-.windows11 .settings-body{height:calc(100% - 50px)}
 .windows11 .section-title{font-size:14px;color:var(--text);margin:8px 2px 7px}
 .windows11 .settings-body .group+.section-title{margin-top:18px}
 .windows11 .settings-body .row{min-height:35px;font-weight:400;padding:6px 12px}
@@ -156,7 +178,7 @@ body.windows11{--text:#f5f5f7;--muted:#b9b8c3;--line:#3d3a44;--surface:#302e37;-
 </style>
 </head>
 <body>
-<section id="home-page" class="glass" aria-label="Основное меню Ryzen Temp">
+<section id="home-page" class="glass" tabindex="0" aria-label="Основное меню Ryzen Temp">
  <header id="main-bar" class="main-header"><span>Ryzen Temp</span><span id="active-name" role="status">Не определён</span></header>
  <div id="grid" class="grid" aria-label="Режимы питания"></div>
  <div class="group quick">
@@ -167,7 +189,7 @@ body.windows11{--text:#f5f5f7;--muted:#b9b8c3;--line:#3d3a44;--surface:#302e37;-
   <button id="nav-settings"><span class="g" data-icon="gear"></span>Настройки…</button>
   <button id="exit-main"><span class="g" data-icon="exit"></span>Выйти из Ryzen Temp</button>
  </nav>
- <div id="script-warn" class="warning" hidden>Не найден скрипт. <button id="connect-main">Подключить RyzenAdj…</button></div>
+ <div id="script-warn" class="warning" hidden><span>Не найден скрипт. </span><button id="connect-main">Подключить RyzenAdj…</button></div>
  <div id="preview-note" class="warning" hidden>Предпросмотр · режимы не применяются</div>
 </section>
 <section id="settings-page" class="glass" aria-label="Настройки" hidden>
@@ -206,7 +228,7 @@ body.windows11{--text:#f5f5f7;--muted:#b9b8c3;--line:#3d3a44;--surface:#302e37;-
  </main>
 </section>
 <div id="style-options" class="style-options" role="listbox" aria-labelledby="style-label" hidden></div>
-<div id="toast" role="alert" hidden><span id="toast-text"></span><button id="toast-close" aria-label="Закрыть уведомление"><span class="g" data-icon="close"></span></button></div>
+<div id="toast" role="alert" hidden><span id="toast-text" tabindex="0"></span><button id="toast-close" aria-label="Закрыть уведомление"><span class="g" data-icon="close"></span></button></div>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
@@ -239,11 +261,16 @@ function navigate(page,notify=false){
  page=page==='settings'?'settings':'home';const changed=page!==currentPage;currentPage=page;
  $('home-page').hidden=page!=='home';$('settings-page').hidden=page!=='settings';
  document.body.dataset.page=page;
+ if(changed||$('toast').parentElement===document.body){
+  dismissToast();
+  if(page==='home')$('grid').after($('toast'));
+  else $('bar').after($('toast'));
+ }
  if(notify&&changed)send({cmd:page==='settings'?'openSettings':'openMain'});
 }
 // Compatibility API: sections remain grouped, never replaced with a dashboard/tab strip.
 function selectTab(tab){if(currentPage!=='settings')navigate('settings');if(tab==='connection')$('connection-panel').scrollIntoView({block:'start'});else $('settings-scroll').scrollTop=0}
-function apply(key){if(!state.busy&&!state.previewOnly){state.busy=true;state.busyKey=key;render();send({cmd:'applyProfile',key})}}
+function apply(key){if(!state.busy&&!state.previewOnly){dismissToast();state.busy=true;state.busyKey=key;render();send({cmd:'applyProfile',key})}}
 function appearance(patch){Object.assign(state,patch);render();send({cmd:'setAppearance',...patch})}
 function toggleWidget(){send({cmd:'setWidgetEnabled',enabled:!state.widgetEnabled})}
 function setSwitch(id,value){$(id).setAttribute('aria-checked',String(!!value))}
@@ -274,8 +301,13 @@ function renderColors(){
  document.querySelectorAll('[data-color]').forEach((b,i)=>b.setAttribute('aria-pressed',String(state.wallpaperColor&&i===nearest)));
  pressed('color-neutral',!state.wallpaperColor&&state.customColor.toLowerCase()==='#141218');
  const fluent=state.widgetStyle==='windows11';
- document.querySelectorAll('.swatch,#custom-color,#tint-wallpaper,#tint-neutral').forEach(el=>el.disabled=fluent);
- $('color-hint').textContent=fluent?'Windows 11 · приглушённый нейтральный материал':state.wallpaperColor?'Из обоев, обновится сам при смене обоев':'Свой цвет, не зависит от обоев';
+ const untinted=fluent||['black','clear-glass'].includes(state.widgetStyle);
+ document.querySelectorAll('.swatch,#custom-color').forEach(el=>el.disabled=untinted);
+ $('tint-wallpaper').disabled=$('tint-neutral').disabled=fluent;
+ $('color-hint').textContent=fluent?'Windows 11 · приглушённый нейтральный материал':
+  state.widgetStyle==='black'?'Цвет доступен в «Чёрный + цвет обоев»':
+  untinted?'Выбери «Жидкое стекло + цвет обоев»':
+  state.wallpaperColor?'Из обоев, обновится сам при смене обоев':'Свой цвет, не зависит от обоев';
  if(document.activeElement!==$('custom-color'))$('custom-color').value=validColor(state.customColor)?state.customColor:'#7c8294';
 }
 const FLUENT={battery:'\uE859',moon:'\uE708',half:'\uE793',bolt:'\uE945',reset:'\uE777',widget:'\uE737',gear:'\uE713',cpu:'\uE950',folder:'\uE8B7',close:'\uE8BB',back:'\uE72B',exit:'\uE8AC'};
@@ -306,13 +338,32 @@ function render(){
  [80,100,120].forEach(n=>pressed('scale-'+n,Number(state.widgetScale)===n));
  pressed('tint-wallpaper',state.menuTint==='wallpaper');pressed('tint-neutral',state.menuTint==='neutral');
  pressed('click-both',state.rightClickMenu);pressed('click-left',!state.rightClickMenu);
- if(document.activeElement!==$('inp-path'))$('inp-path').value=state.ryzenAdjPath||'';
- $('path-hint').textContent=state.scriptExists?'Найден ✓':'Не найден';
+ renderPath();
  $('script-warn').hidden=state.scriptExists||state.previewOnly;$('preview-note').hidden=!state.previewOnly;
  renderColors();
 }
-function savePath(){const path=$('inp-path').value.trim();if(!path){toast('Укажи папку RyzenAdj.',true);return}send({cmd:'setRyzenAdjPath',path})}
-function toast(text,bad=false){$('toast-text').textContent=String(text||'');$('toast').className=bad?'bad':'';$('toast').hidden=false;clearTimeout(toastTimer);if(!bad)toastTimer=setTimeout(()=>$('toast').hidden=true,5000)}
+// A refresh is not a save. Keep the edit through Tab, settings changes and late replies.
+let pathEdited=false;
+function renderPath(){
+ const field=$('inp-path'),saved=state.ryzenAdjPath||'';
+ if(field.value===saved)pathEdited=false;
+ if(!pathEdited&&field.value!==saved)field.value=saved;
+ $('appearance-status').textContent=pathEdited?'Путь нужно сохранить':'Внешний вид сохраняется сразу';
+ $('path-hint').textContent=pathEdited?'Путь не сохранён':state.scriptExists?'Найден ✓':'Не найден';
+}
+$('inp-path').oninput=()=>{pathEdited=true;renderPath()};
+function savePath(){const path=$('inp-path').value.trim();if(!path){toast('Укажи папку RyzenAdj.',true);return}$('inp-path').value=path;send({cmd:'setRyzenAdjPath',path})}
+function dismissToast(){clearTimeout(toastTimer);$('toast').hidden=true}
+function toast(text,bad=false,source=''){
+ dismissToast();
+ $('toast-text').textContent=String(text||'');
+ $('toast').className=bad?'bad':'';
+ $('toast').dataset.source=source;
+ $('toast').hidden=false;
+ $('toast-text').scrollTop=0;
+ if(currentPage==='home')$('toast').scrollIntoView({block:'nearest'});
+ if(!bad)toastTimer=setTimeout(dismissToast,5000);
+}
 $('sw-widget').onclick=toggleWidget;$('sw-widget-settings').onclick=toggleWidget;
 $('restore').onclick=()=>apply('R');$('nav-settings').onclick=()=>send({cmd:'openSettings'});$('nav-home').onclick=()=>send({cmd:'openMain'});
 $('connect-main').onclick=()=>send({cmd:'openSettings',tab:'connection'});
@@ -360,18 +411,23 @@ $('color-neutral').onclick=()=>appearance({wallpaperColor:false,customColor:'#14
 $('custom-color').onchange=e=>appearance({wallpaperColor:false,customColor:e.target.value});
 $('browse-folder').onclick=()=>send({cmd:'browseFolder'});$('save-path').onclick=savePath;
 $('inp-path').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();savePath()}};
-$('reset-widget-pos').onclick=()=>send({cmd:'resetWidgetPos'});$('toast-close').onclick=()=>{$('toast').hidden=true;clearTimeout(toastTimer)};
+$('reset-widget-pos').onclick=()=>send({cmd:'resetWidgetPos'});$('toast-close').onclick=dismissToast;
 function drag(e){if(currentPage==='settings'&&e.button===0&&!e.target.closest('button,input,select,label'))send({cmd:'dragStart'})}
 $('bar').onmousedown=drag;$('main-bar').onmousedown=drag;
 window.__host=m=>{
  if(!m||typeof m!=='object')return;
- if(m.type==='state'){Object.assign(state,m);render();if(m.page||m.view)navigate(m.page||m.view,false)}
- else if(m.type==='folderPicked'){state.ryzenAdjPath=m.path||'';if(typeof m.scriptExists==='boolean')state.scriptExists=m.scriptExists;$('inp-path').value=state.ryzenAdjPath;render()}
- else if(m.type==='toast')toast(m.detail,m.bad);
+ if(m.type==='state'){
+  // Also handles a successful retry from the tray/widget while this window was hidden.
+  if($('toast').dataset.source==='profile'&&$('toast').classList.contains('bad')&&
+     (m.busy||m.profileError===false||(!state.scriptExists&&m.scriptExists)))dismissToast();
+  Object.assign(state,m);render();if(m.page||m.view)navigate(m.page||m.view,false);
+ }
+ else if(m.type==='folderPicked'){pathEdited=false;dismissToast();state.ryzenAdjPath=m.path||'';if(typeof m.scriptExists==='boolean')state.scriptExists=m.scriptExists;$('inp-path').value=state.ryzenAdjPath;render()}
+ else if(m.type==='toast')toast(m.detail,m.bad,m.source);
 };
 window.addEventListener('keydown',e=>{
- if(e.key==='Escape'){e.preventDefault();if(!$('style-options').hidden){closeStyles(true);return}if(!$('toast').hidden){$('toast').hidden=true;return}send({cmd:'closeToTray'});return}
- if(currentPage!=='home'||/INPUT|BUTTON|SELECT|TEXTAREA/.test(document.activeElement?.tagName)||e.ctrlKey||e.altKey||e.metaKey||e.repeat)return;
+ if(e.key==='Escape'){e.preventDefault();if(!$('style-options').hidden){closeStyles(true);return}if(!$('toast').hidden){dismissToast();return}send({cmd:'closeToTray'});return}
+ if(currentPage!=='home'||e.defaultPrevented||e.isComposing||document.activeElement?.isContentEditable||/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)||e.ctrlKey||e.altKey||e.metaKey||e.repeat)return;
  if(['0','1','2','3'].includes(e.key))apply(e.key);else if(['r','R','к','К'].includes(e.key))apply('R');
 });
 const initialPage=new URLSearchParams(location.search).get('view');
