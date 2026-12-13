@@ -34,10 +34,27 @@ sealed class GlassWindow : Form
     {
         if (_settingsSurface || !Visible) return;
         var area = Screen.FromRectangle(Bounds).WorkingArea;
-        if (SurfacePlacement.Menu(area, Size, WidgetBounds?.Invoke() ?? Rectangle.Empty) is Point position)
-            Location = position;
-        else Hide(); // No available space is safer than covering the capsule.
+        if (!PlaceMenu(area)) Hide(); // No available space is safer than covering the capsule.
     }
+
+    bool PlaceMenu(Rectangle area)
+    {
+        var preferred = new Size(LogicalToDeviceUnits(360), LogicalToDeviceUnits(354));
+        if (SurfacePlacement.MenuBounds(area, preferred, WidgetBounds?.Invoke() ?? Rectangle.Empty) is not Rectangle bounds)
+            return false;
+        Bounds = bounds;
+        return true;
+    }
+
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
+    {
+        base.OnDpiChanged(e);
+        // WinForms applies the suggested DPI bounds first. Re-evaluate with the
+        // new DPI afterwards, rather than scaling an already constrained size.
+        if (!_settingsSurface && IsHandleCreated)
+            BeginInvoke(new Action(() => { if (!IsDisposed) RepositionMenu(); }));
+    }
+
     bool _ready;
     bool _surfaceReady;
 
@@ -123,10 +140,7 @@ sealed class GlassWindow : Form
         }
         else
         {
-            ClientSize = new Size(LogicalToDeviceUnits(360), LogicalToDeviceUnits(354));
-            var position = SurfacePlacement.Menu(area, Size, WidgetBounds?.Invoke() ?? Rectangle.Empty);
-            if (position == null) { Hide(); return; }
-            Location = position.Value;
+            if (!PlaceMenu(area)) { Hide(); return; }
         }
         if (!Visible) Show();
         if (WindowState == FormWindowState.Minimized)

@@ -284,6 +284,20 @@ internal static class WindowsCapture
             Check(widget.DesktopScreenPosition == new Point(position.X + 24, position.Y + 20), "Capsule label drag moves widget");
             Check(controller.Settings.WidgetX == widget.DesktopScreenPosition.X && controller.Settings.WidgetY == widget.DesktopScreenPosition.Y, "Drag coordinates persisted");
             Check(widget.LastPresentError == 0, "No native present errors after drag");
+            // Drop with only the first 40 pixels on the desktop. Clamp on release,
+            // not during movement, so crossing monitors remains possible.
+            var savedDrop = widget.DesktopScreenPosition;
+            var work = Screen.PrimaryScreen!.WorkingArea;
+            SetCursorPos(savedDrop.X + 30, savedDrop.Y + 30);
+            mouse_event(2, 0, 0, 0, UIntPtr.Zero); await Task.Delay(120);
+            SetCursorPos(work.Right - 10, savedDrop.Y + 30); await Task.Delay(220);
+            mouse_event(4, 0, 0, 0, UIntPtr.Zero); await Task.Delay(300);
+            var dropSettings = AppSettings.Load(controller.Settings.StoragePath);
+            Check(widget.DesktopScreenPosition == new Point(work.Right - widget.Width, savedDrop.Y) &&
+                dropSettings.WidgetX == widget.DesktopScreenPosition.X && dropSettings.WidgetY == savedDrop.Y,
+                "Right-edge drag returns the entire capsule and persists the corrected position");
+            Shot("rc5-edge-drop", screen);
+            controller.UpdateSettings(s => { s.WidgetX = savedDrop.X; s.WidgetY = savedDrop.Y; });
             var beforePauseProfile = controller.ActiveProfile;
             widget.SetResourcePause(true);
             Check(!widget.Visible && controller.Settings.WidgetEnabled, "Resource pause hides visuals without disabling saved widget");

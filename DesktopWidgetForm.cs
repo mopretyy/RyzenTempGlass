@@ -190,7 +190,7 @@ sealed class DesktopWidgetForm : Form
         if (dragged)
         {
             // Clamp after dragging so unplugged displays cannot strand the widget.
-            _controller.UpdateSettings(s => { s.WidgetX = _screenPosition.X; s.WidgetY = _screenPosition.Y; });
+            _controller.UpdateSettings(s => s.SetFreeWidgetLocation(_screenPosition, Size));
             SyncPositionFromSettings();
         }
         else if (_pressed >= 0 && _pressed == HitButton(e.Location) && !_controller.IsBusy)
@@ -209,7 +209,7 @@ sealed class DesktopWidgetForm : Form
             {
                 if (!_dragging || IsDisposed) return;
                 _dragging = false; _pressed = -1;
-                _controller.UpdateSettings(s => { s.WidgetX = _screenPosition.X; s.WidgetY = _screenPosition.Y; });
+                _controller.UpdateSettings(s => s.SetFreeWidgetLocation(_screenPosition, Size));
                 RefreshGlass();
             }));
     }

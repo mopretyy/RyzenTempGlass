@@ -121,6 +121,8 @@ public sealed class AppSettings
 
     public bool ScriptExists() => File.Exists(GetMenuScriptPath());
 
+    static Rectangle PrimaryArea => Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080);
+
     public Point GetSafeWidgetLocation(Size widgetSize)
     {
         if (WidgetCorner != "free")
@@ -128,20 +130,23 @@ public sealed class AppSettings
             var screen = Screen.AllScreens.FirstOrDefault(s => s.DeviceName == WidgetScreen) ?? Screen.PrimaryScreen;
             return SurfacePlacement.Corner(screen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080), widgetSize, WidgetCorner);
         }
-        if (WidgetX.HasValue && WidgetY.HasValue)
-        {
-            var candidate = new Rectangle(WidgetX.Value, WidgetY.Value, widgetSize.Width, widgetSize.Height);
-            foreach (var screen in Screen.AllScreens)
-            {
-                var intersection = Rectangle.Intersect(screen.WorkingArea, candidate);
-                if (intersection.Width >= 40 && intersection.Height >= 24)
-                    return new Point(WidgetX.Value, WidgetY.Value);
-            }
-        }
+        var primary = PrimaryArea;
+        var requested = WidgetX.HasValue && WidgetY.HasValue
+            ? new Point(WidgetX.Value, WidgetY.Value)
+            : new Point(primary.Left + 40, primary.Top + 40);
+        return ClampFreePosition(requested, widgetSize, primary);
+    }
 
-        var primary = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080);
-        return new Point(
-            primary.Left + 40,
-            primary.Top + 40);
+    internal void SetFreeWidgetLocation(Point requested, Size widgetSize)
+    {
+        var point = ClampFreePosition(requested, widgetSize, PrimaryArea);
+        WidgetX = point.X;
+        WidgetY = point.Y;
+    }
+
+    static Point ClampFreePosition(Point requested, Size widgetSize, Rectangle primary)
+    {
+        var areas = Screen.AllScreens.Select(s => s.WorkingArea).ToArray();
+        return SurfacePlacement.FreeWidget(areas.Length > 0 ? areas : [primary], widgetSize, requested);
     }
 }
