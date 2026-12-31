@@ -296,7 +296,7 @@ public sealed class ProfileEngine
         var slow = Modes.GetNullableInt($"modes.{key}.SlowLimitMw");
         var profileName = temperature switch { 60 => "Cool", 95 => "Turbo", _ => "Balanced" };
 
-        // Save-TemperatureRequest happens before the preset is applied (Apply Classic Profile.ps1).
+        // The saved temperature request is written before the preset is applied, like the legacy flow.
         Modes.SetSavedProfileKey(key);
         Modes.Save(Services.Files, Paths.ModesPath);
 

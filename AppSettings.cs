@@ -105,10 +105,8 @@ public sealed class AppSettings
             ? DefaultRyzenAdjPath
             : RyzenAdjPath.Trim().TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
-        var directScript = Path.Combine(raw, "Ryzen Temp Menu.ps1");
         var classicDirName = Path.GetFileName(raw);
-        if (File.Exists(directScript) ||
-            string.Equals(classicDirName, "Ryzen Control Classic", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(classicDirName, "Ryzen Control Classic", StringComparison.OrdinalIgnoreCase))
         {
             var parent = Directory.GetParent(raw)?.FullName ?? raw;
             return (parent, raw);
@@ -116,8 +114,6 @@ public sealed class AppSettings
 
         return (raw, Path.Combine(raw, "Ryzen Control Classic"));
     }
-
-    public string GetMenuScriptPath() => Path.Combine(ResolvePaths().ClassicRoot, "Ryzen Temp Menu.ps1");
 
     public bool ScriptExists()
     {
