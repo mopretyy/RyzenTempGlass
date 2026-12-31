@@ -25,6 +25,7 @@ sealed class GlassWindow : Form
     readonly Action? _openSettings;
     readonly Action? _openMain;
     readonly System.Windows.Forms.Timer _wallpaperTimer = new() { Interval = 5000 };
+    readonly System.Windows.Forms.Timer _monitorTimer = new() { Interval = 1000 };
     internal string? InitializationError;
     internal string? RequestedSection;
     internal Func<Rectangle>? WidgetBounds;
@@ -39,7 +40,7 @@ sealed class GlassWindow : Form
 
     bool PlaceMenu(Rectangle area)
     {
-        var preferred = new Size(LogicalToDeviceUnits(360), LogicalToDeviceUnits(354));
+        var preferred = new Size(LogicalToDeviceUnits(380), LogicalToDeviceUnits(690));
         if (SurfacePlacement.MenuBounds(area, preferred, WidgetBounds?.Invoke() ?? Rectangle.Empty) is not Rectangle bounds)
             return false;
         Bounds = bounds;
@@ -74,7 +75,7 @@ sealed class GlassWindow : Form
         Text = settingsSurface ? "Настройки — Ryzen Control" : "Ryzen Control";
         FormBorderStyle = FormBorderStyle.None;
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = settingsSurface ? new Size(580, 740) : new Size(360, 354);
+        ClientSize = settingsSurface ? new Size(640, 780) : new Size(380, 690);
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
         BackColor = Color.Black;
@@ -91,14 +92,15 @@ sealed class GlassWindow : Form
         _controller.ProfileApplied += OnProfileApplied;
         _wallpaperTimer.Tick += (_, _) => { if (Visible) { WallpaperGlass.Refresh(); PushStateToUi(); } };
         _wallpaperTimer.Start();
+        _monitorTimer.Tick += (_, _) => { if (Visible && _ready) PushStateToUi(); };
         Deactivate += (_, _) => { if (!_settingsSurface && !CaptureMode) Hide(); };
         VisibleChanged += async (_, _) =>
         {
             if (!_ready || _wv.CoreWebView2 == null) return;
             try
             {
-                if (Visible) { _wv.CoreWebView2.Resume(); PushStateToUi(); }
-                else await _wv.CoreWebView2.TrySuspendAsync();
+                if (Visible) { _wv.CoreWebView2.Resume(); _monitorTimer.Start(); PushStateToUi(); }
+                else { _monitorTimer.Stop(); await _wv.CoreWebView2.TrySuspendAsync(); }
             }
             catch (InvalidOperationException) { /* Runtime may still be changing visibility. */ }
             catch (COMException) { /* Suspending is a resource optimization, not a prerequisite. */ }
@@ -114,6 +116,7 @@ sealed class GlassWindow : Form
                 if (_sectionToOpen != null) await ExecuteUiAsync($"selectTab({JsonSerializer.Serialize(_sectionToOpen)})");
                 PushStateToUi();
                 _surfaceReady = true;
+                if (Visible) _monitorTimer.Start();
             }
             catch (Exception ex)
             {
@@ -134,8 +137,8 @@ sealed class GlassWindow : Form
         var area = Screen.FromPoint(Cursor.Position).WorkingArea;
         if (_settingsSurface)
         {
-            ClientSize = new Size(Math.Min(LogicalToDeviceUnits(580), area.Width - LogicalToDeviceUnits(24)),
-                Math.Min(LogicalToDeviceUnits(740), area.Height - LogicalToDeviceUnits(32)));
+            ClientSize = new Size(Math.Min(LogicalToDeviceUnits(640), area.Width - LogicalToDeviceUnits(24)),
+                Math.Min(LogicalToDeviceUnits(780), area.Height - LogicalToDeviceUnits(32)));
             if (!Visible) Location = new Point(area.Left + (area.Width - Width) / 2, area.Top + (area.Height - Height) / 2);
         }
         else
@@ -237,17 +240,17 @@ sealed class GlassWindow : Form
                         s.NormalizeAppearance();
                     });
                     break;
-                case "setRyzenAdjPath":
-                    var path = node?["path"]?.GetValue<string>() ?? "";
-                    if (!string.IsNullOrWhiteSpace(path))
+                case "setModeConfig":
+                    var configPath = node?["path"]?.GetValue<string>();
+                    if (!string.IsNullOrEmpty(configPath))
                     {
-                        _controller.UpdateSettings(s => s.RyzenAdjPath = path.Trim(), refreshProfile: true);
-                        _ = SendAsync(new { type = "toast", detail = _controller.Settings.ScriptExists()
-                            ? "Путь сохранён. Скрипт найден." : "Путь сохранён, но скрипт не найден. Проверь папку.", bad = !_controller.Settings.ScriptExists() });
+                        var previousError = _controller.LastMessageIsError;
+                        var previousMessage = _controller.LastMessage;
+                        _controller.SetModeConfigValue(configPath, node?["value"]?.DeepClone());
+                        var failed = _controller.LastMessageIsError && (!previousError || _controller.LastMessage != previousMessage);
+                        _ = SendAsync(new { type = "toast", detail = failed
+                            ? $"Не удалось сохранить параметр: {_controller.LastMessage}" : "Параметр сохранён", bad = failed });
                     }
-                    break;
-                case "browseFolder":
-                    BeginInvoke(new Action(PickRyzenAdjFolder));
                     break;
                 case "openSettings":
                     RequestedSection = node?["tab"]?.GetValue<string>();
@@ -281,29 +284,6 @@ sealed class GlassWindow : Form
         catch (Exception ex)
         {
             _ = SendAsync(new { type = "toast", detail = $"Не удалось сохранить изменение: {ex.Message}", bad = true });
-        }
-    }
-
-    void PickRyzenAdjFolder()
-    {
-        using var dlg = new FolderBrowserDialog
-        {
-            Description = "Выберите папку RyzenAdj (где находится Ryzen Control Classic)",
-            InitialDirectory = Directory.Exists(_controller.Settings.RyzenAdjPath)
-                ? _controller.Settings.RyzenAdjPath
-                : @"D:\",
-            UseDescriptionForTitle = true
-        };
-
-        if (dlg.ShowDialog(this) == DialogResult.OK && !string.IsNullOrWhiteSpace(dlg.SelectedPath))
-        {
-            _controller.UpdateSettings(s => s.RyzenAdjPath = dlg.SelectedPath, refreshProfile: true);
-            _ = SendAsync(new
-            {
-                type = "folderPicked",
-                path = _controller.Settings.RyzenAdjPath,
-                scriptExists = _controller.Settings.ScriptExists()
-            });
         }
     }
 
@@ -346,7 +326,9 @@ sealed class GlassWindow : Form
             lastApplyMilliseconds = _controller.LastApplyMilliseconds,
             wallpaperColors = WallpaperGlass.Palette,
             previewOnly = _controller.PreviewOnly,
-            ryzenAdjPath = _controller.Settings.RyzenAdjPath,
+            monitor = _controller.MonitorJson,
+            modeConfig = _controller.ModeConfigJson,
+            modeSchema = _controller.ModeSchemaJson,
             scriptExists = _controller.Settings.ScriptExists()
         });
     }
@@ -357,7 +339,7 @@ sealed class GlassWindow : Form
     internal Task<string> ExecuteUiAsync(string script) => _wv.CoreWebView2.ExecuteScriptAsync(script);
     internal void OpenSection(string section)
     {
-        _sectionToOpen = section == "connection" ? "connection" : "appearance";
+        _sectionToOpen = section is "engine" or "connection" ? "engine" : "appearance";
         if (_ready) _ = ExecuteUiAsync($"selectTab({JsonSerializer.Serialize(_sectionToOpen)})");
     }
     internal async void OpenAppearance()
@@ -480,6 +462,7 @@ sealed class GlassWindow : Form
             _controller.ProfileApplied -= OnProfileApplied;
             _wv.Dispose();
             _wallpaperTimer.Dispose();
+            _monitorTimer.Dispose();
         }
         base.Dispose(disposing);
     }
