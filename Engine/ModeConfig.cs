@@ -15,6 +15,14 @@ public sealed class ModeConfig
     const string GroupPower = "Мощность";
     const string GroupStartup = "Запуск";
 
+    public const int CurrentVersion = 2;
+    const int OldAutonomyStapmMw = 15000;
+    const int OldAutonomyFastMw = 18000;
+    const int OldAutonomySlowMw = 15000;
+    const int DefaultAutonomyStapmMw = 9000;
+    const int DefaultAutonomyFastMw = 10000;
+    const int DefaultAutonomySlowMw = 9000;
+
     static readonly Regex TemperaturePathRegex = new(@"^modes\.([123])\.(TemperatureC|TctlTempC)$", RegexOptions.Compiled);
     static readonly FieldDef[] Fields = BuildFields();
     static readonly Dictionary<string, FieldDef> FieldsByPath = Fields.ToDictionary(f => f.Path, StringComparer.Ordinal);
@@ -30,7 +38,7 @@ public sealed class ModeConfig
     {
         var json = new JsonObject
         {
-            ["version"] = 1,
+            ["version"] = CurrentVersion,
             ["startup"] = new JsonObject
             {
                 ["applyTemperatureProfileOnAc"] = true,
@@ -61,9 +69,9 @@ public sealed class ModeConfig
                     ["DiskIdleTimeoutA"] = 50,
                     ["DiskIdleTimeoutB"] = 1000,
                     ["DiskIdleTimeoutC"] = 100,
-                    ["StapmLimitMw"] = 15000,
-                    ["FastLimitMw"] = 18000,
-                    ["SlowLimitMw"] = 15000,
+                    ["StapmLimitMw"] = DefaultAutonomyStapmMw,
+                    ["FastLimitMw"] = DefaultAutonomyFastMw,
+                    ["SlowLimitMw"] = DefaultAutonomySlowMw,
                     ["HwinfoSensorIntervalMs"] = 10000,
                     ["HwinfoEcScanRate"] = 10,
                     ["HwinfoGpuI2C"] = 0,
@@ -131,7 +139,13 @@ public sealed class ModeConfig
             var defaults = CreateDefault();
             var merged = MergeDefaults(defaults.Json, actual);
             var config = new ModeConfig(merged);
+            var migrated = config.MigrateToCurrentVersion(actual);
             config.NormalizeSavedProfileKey();
+            if (migrated)
+            {
+                try { config.Save(fs, path); }
+                catch { }
+            }
             return config;
         }
         catch
@@ -378,6 +392,29 @@ public sealed class ModeConfig
             defaults[pair.Key] = pair.Value?.DeepClone();
         }
         return defaults;
+    }
+
+    bool MigrateToCurrentVersion(JsonObject actual)
+    {
+        var version = AsInt(actual["version"]);
+        if (version is >= CurrentVersion) return false;
+
+        if (actual["modes"] is JsonObject modes && modes["0"] is JsonObject mode0)
+        {
+            MigrateLimit(mode0, "StapmLimitMw", OldAutonomyStapmMw, DefaultAutonomyStapmMw);
+            MigrateLimit(mode0, "FastLimitMw", OldAutonomyFastMw, DefaultAutonomyFastMw);
+            MigrateLimit(mode0, "SlowLimitMw", OldAutonomySlowMw, DefaultAutonomySlowMw);
+        }
+
+        Json["version"] = CurrentVersion;
+        return true;
+    }
+
+    void MigrateLimit(JsonObject mode0, string name, int oldDefault, int newDefault)
+    {
+        if (!mode0.TryGetPropertyValue(name, out var node)) return;
+        if (AsInt(node) != oldDefault) return;
+        SetPath("modes.0." + name, JsonValue.Create(newDefault));
     }
 
     void NormalizeSavedProfileKey()

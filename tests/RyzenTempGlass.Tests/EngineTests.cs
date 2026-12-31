@@ -140,9 +140,10 @@ public class EngineTests
         Assert.Equal(50, config.GetInt("modes.0.DiskIdleTimeoutA"));
         Assert.Equal(1000, config.GetInt("modes.0.DiskIdleTimeoutB"));
         Assert.Equal(100, config.GetInt("modes.0.DiskIdleTimeoutC"));
-        Assert.Equal(15000, config.GetInt("modes.0.StapmLimitMw"));
-        Assert.Equal(18000, config.GetInt("modes.0.FastLimitMw"));
-        Assert.Equal(15000, config.GetInt("modes.0.SlowLimitMw"));
+        Assert.Equal(9000, config.GetInt("modes.0.StapmLimitMw"));
+        Assert.Equal(10000, config.GetInt("modes.0.FastLimitMw"));
+        Assert.Equal(9000, config.GetInt("modes.0.SlowLimitMw"));
+        Assert.Equal(ModeConfig.CurrentVersion, config.GetInt("version"));
         Assert.Equal(10000, config.GetInt("modes.0.HwinfoSensorIntervalMs"));
         Assert.Equal(10, config.GetInt("modes.0.HwinfoEcScanRate"));
         Assert.Equal(0, config.GetInt("modes.0.HwinfoGpuI2C"));
@@ -270,7 +271,7 @@ public class EngineTests
         Assert.Equal(66, merged.GetInt("modes.1.TemperatureC"));
         Assert.Equal(50, merged.GetInt("modes.1.CpuMaxPercent"));
         Assert.Equal("2", merged.SavedProfileKey);
-        Assert.Equal(15000, merged.GetInt("modes.0.StapmLimitMw"));
+        Assert.Equal(9000, merged.GetInt("modes.0.StapmLimitMw"));
 
         fs.WriteAllText(path, "{broken");
         var corrupt = ModeConfig.Load(fs, path);
@@ -278,6 +279,72 @@ public class EngineTests
 
         var missing = ModeConfig.Load(fs, @"C:\sim\missing.json");
         Assert.Equal(75, missing.GetInt("modes.2.TemperatureC"));
+    }
+
+    [Fact]
+    public void ModeConfig_MigratesV1OldAutonomyDefaultsToNewLimits()
+    {
+        var fs = new MemoryFileSystem();
+        var path = @"C:\sim\modes.json";
+        fs.WriteAllText(path, """{"version":1,"modes":{"0":{"StapmLimitMw":15000,"FastLimitMw":18000,"SlowLimitMw":15000,"CpuMaxPercentDc":30,"EppDc":100}}}""");
+
+        var migrated = ModeConfig.Load(fs, path);
+
+        Assert.Equal(9000, migrated.GetInt("modes.0.StapmLimitMw"));
+        Assert.Equal(10000, migrated.GetInt("modes.0.FastLimitMw"));
+        Assert.Equal(9000, migrated.GetInt("modes.0.SlowLimitMw"));
+        Assert.Equal(30, migrated.GetInt("modes.0.CpuMaxPercentDc"));
+        Assert.Equal(100, migrated.GetInt("modes.0.EppDc"));
+        Assert.Equal(ModeConfig.CurrentVersion, migrated.GetInt("version"));
+        Assert.Equal(2, migrated.GetInt("version"));
+
+        var persisted = Assert.IsType<JsonObject>(JsonNode.Parse(fs.ReadAllText(path)!));
+        Assert.Equal(2, ModeConfig.AsInt(persisted["version"]));
+        Assert.Equal(9000, ModeConfig.AsInt(persisted["modes"]!["0"]!["StapmLimitMw"]));
+        Assert.Equal(10000, ModeConfig.AsInt(persisted["modes"]!["0"]!["FastLimitMw"]));
+        Assert.Equal(9000, ModeConfig.AsInt(persisted["modes"]!["0"]!["SlowLimitMw"]));
+
+        var reloaded = ModeConfig.Load(fs, path);
+        Assert.Equal(9000, reloaded.GetInt("modes.0.StapmLimitMw"));
+        Assert.Equal(10000, reloaded.GetInt("modes.0.FastLimitMw"));
+        Assert.Equal(9000, reloaded.GetInt("modes.0.SlowLimitMw"));
+    }
+
+    [Fact]
+    public void ModeConfig_MigrationKeepsCustomValuesAndOnlyReplacesOldDefaults()
+    {
+        var fs = new MemoryFileSystem();
+        var path = @"C:\sim\modes.json";
+        fs.WriteAllText(path, """{"version":1,"modes":{"0":{"StapmLimitMw":12000,"FastLimitMw":18000,"SlowLimitMw":14000}}}""");
+
+        var mixed = ModeConfig.Load(fs, path);
+
+        Assert.Equal(12000, mixed.GetInt("modes.0.StapmLimitMw"));
+        Assert.Equal(10000, mixed.GetInt("modes.0.FastLimitMw"));
+        Assert.Equal(14000, mixed.GetInt("modes.0.SlowLimitMw"));
+        Assert.Equal(2, mixed.GetInt("version"));
+
+        fs.WriteAllText(path, """{"version":1,"modes":{"0":{"StapmLimitMw":12000,"FastLimitMw":16000,"SlowLimitMw":14000}}}""");
+        var custom = ModeConfig.Load(fs, path);
+        Assert.Equal(12000, custom.GetInt("modes.0.StapmLimitMw"));
+        Assert.Equal(16000, custom.GetInt("modes.0.FastLimitMw"));
+        Assert.Equal(14000, custom.GetInt("modes.0.SlowLimitMw"));
+        Assert.Equal(2, custom.GetInt("version"));
+    }
+
+    [Fact]
+    public void ModeConfig_Version2FileIsNotMigratedAgain()
+    {
+        var fs = new MemoryFileSystem();
+        var path = @"C:\sim\modes.json";
+        fs.WriteAllText(path, """{"version":2,"modes":{"0":{"StapmLimitMw":15000,"FastLimitMw":18000,"SlowLimitMw":15000}}}""");
+
+        var loaded = ModeConfig.Load(fs, path);
+
+        Assert.Equal(15000, loaded.GetInt("modes.0.StapmLimitMw"));
+        Assert.Equal(18000, loaded.GetInt("modes.0.FastLimitMw"));
+        Assert.Equal(15000, loaded.GetInt("modes.0.SlowLimitMw"));
+        Assert.Equal(2, loaded.GetInt("version"));
     }
 
     [Fact]
@@ -344,7 +411,7 @@ public class EngineTests
         Assert.Contains(journal, l => l.StartsWith("powercfg /duplicatescheme "));
         Assert.Contains(journal, l => l.Contains("powercfg /changename ") && l.Contains("\"Ryzen - Battery\""));
         Assert.Contains(journal, l => l.Contains("powercfg /setdcvalueindex") && l.Contains("SUB_PROCESSOR PROCTHROTTLEMAX 30"));
-        Assert.Contains(journal, l => l == "ryzenadj --stapm-limit=15000 --fast-limit=18000 --slow-limit=15000");
+        Assert.Contains(journal, l => l == "ryzenadj --stapm-limit=9000 --fast-limit=10000 --slow-limit=9000");
         Assert.Contains(journal, l => l == "lenovo SmartFanMode=1");
         Assert.Contains(journal, l => l == "chrome speech stop SODA");
         Assert.False(fs.FileExists(paths.StatePath));
@@ -553,7 +620,7 @@ public class EngineTests
 
         var lines = LogLines(paths, fs);
         Assert.Contains("AMD PowerPlay battery optimization configured.", lines);
-        Assert.Contains("RyzenAdj autonomy limits applied: STAPM 15 W, fast 18 W, slow 15 W.", lines);
+        Assert.Contains("RyzenAdj autonomy limits applied: STAPM 9 W, fast 10 W, slow 9 W.", lines);
         Assert.Contains("HWiNFO polling slowed for autonomy: 10 s global interval, EC every 10 cycles.", lines);
         Assert.Contains("Lenovo Quiet mode confirmed.", lines);
         Assert.Contains("No active Chrome SODA speech service found.", lines);

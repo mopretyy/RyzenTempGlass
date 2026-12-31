@@ -238,9 +238,9 @@ public sealed class BatteryMode
             _log.Write("RyzenAdj limits not applied: administrator rights are required.");
             return;
         }
-        var stapm = _modes.GetInt("modes.0.StapmLimitMw", 15000);
-        var fast = _modes.GetInt("modes.0.FastLimitMw", 18000);
-        var slow = _modes.GetInt("modes.0.SlowLimitMw", 15000);
+        var stapm = _modes.GetInt("modes.0.StapmLimitMw", 9000);
+        var fast = _modes.GetInt("modes.0.FastLimitMw", 10000);
+        var slow = _modes.GetInt("modes.0.SlowLimitMw", 9000);
         _services.RyzenAdj.Run([$"--stapm-limit={stapm}", $"--fast-limit={fast}", $"--slow-limit={slow}"]);
         var info = _services.RyzenAdj.Run(["--info"]);
         var parsed = RyzenAdjInfo.Parse(info.Output);
