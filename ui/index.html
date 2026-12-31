@@ -603,7 +603,7 @@ function renderMonitor(){
  const wattsEl=$('m-watts');wattsEl.textContent=total==null?'—':nf1.format(total);wattsEl.classList.toggle('dim',total==null);
  const pct=num(b.percent);$('m-batt-pct').textContent=pct==null?'—':nf0.format(pct);
  const ring=$('m-batt-ring');ring.style.strokeDashoffset=pct==null?String(RING_C):(RING_C*(1-Math.max(0,Math.min(100,pct))/100)).toFixed(2);
- const charging=b.state==='charging'||(!!m?.onAc&&b.state!=='full'&&b.state!=='discharging');
+ const charging=b.state==='charging';
  $('batt-ring').classList.toggle('charge',!!charging&&pct!=null);
  $('batt-ring').classList.toggle('low',!charging&&pct!=null&&pct<=15);
  let timeText='осталось —',stateText='нет данных';
@@ -612,7 +612,8 @@ function renderMonitor(){
   if(b.state==='full'){timeText='заряжено';stateText='от сети'}
   else if(charging){timeText=mins!=null?'до полной ~'+fmtMinutes(mins):'заряжается';stateText='от сети'}
   else if(b.state==='discharging'||m.onAc===false){timeText=mins!=null?'осталось ~'+fmtMinutes(mins):'осталось —';stateText='от батареи'}
-  else {stateText=m.onAc?'от сети':'от батареи';timeText=mins!=null?'осталось ~'+fmtMinutes(mins):'осталось —'}
+  else if(m.onAc){timeText=mins!=null?'до полной ~'+fmtMinutes(mins):'—';stateText='от сети'}
+  else {timeText=mins!=null?'осталось ~'+fmtMinutes(mins):'осталось —';stateText='от батареи'}
  }
  $('m-batt-time').textContent=timeText;$('m-batt-state').textContent=stateText;
  const apu=num(w.apu),cp=num(cpu.percent),gp=num(gpu.percent);
