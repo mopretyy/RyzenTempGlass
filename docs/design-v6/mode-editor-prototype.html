@@ -1,0 +1,916 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ryzen Control · Параметры движка (прототип)</title>
+<style>
+/* ==========================================================================
+   DEMO ONLY — оболочка прототипа (рамка окна настроек, фон, переключатель темы).
+   В ui/index.html не переносится: там уже есть #settings-page/.glass/.settings-body.
+   ========================================================================== */
+*{box-sizing:border-box}
+html,body{margin:0;min-width:280px;min-height:100%}
+:root{color-scheme:dark;--text:rgba(255,255,255,.93);--muted:rgba(255,255,255,.58);--line:rgba(255,255,255,.09);--surface:rgba(255,255,255,.055);--rim:rgba(255,255,255,.26)}
+body{
+  min-height:100dvh;
+  font-family:"Segoe UI Variable","Segoe UI",system-ui,sans-serif;
+  font-size:13px;color:var(--text);letter-spacing:-.01em;
+  -webkit-font-smoothing:antialiased;user-select:none;
+  background:
+    repeating-radial-gradient(ellipse 1300px 900px at 72% 34%,rgba(150,160,255,0) 0 46px,rgba(150,160,255,.035) 46px 47px),
+    radial-gradient(1100px 760px at 14% 8%,#27324e 0%,rgba(39,50,78,0) 62%),
+    radial-gradient(900px 700px at 88% 88%,#3b2b52 0%,rgba(59,43,82,0) 58%),
+    radial-gradient(700px 500px at 78% 12%,#1f2a3d 0%,rgba(31,42,61,0) 60%),
+    #0e0f16;
+}
+button{font:inherit;color:inherit}
+.demo-stage{min-height:100dvh;display:flex;flex-direction:column;align-items:center}
+.demo-bar{width:100%;min-height:32px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 10px;font-size:11px;color:rgba(255,255,255,.6);letter-spacing:0}
+.demo-tag{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.demo-themes{display:flex;gap:2px;padding:2px;border-radius:8px;background:rgba(255,255,255,.08);flex:none}
+.demo-themes button{border:0;background:none;color:rgba(255,255,255,.72);font-size:11px;padding:3px 8px;border-radius:6px;cursor:pointer;text-align:center;white-space:nowrap}
+.demo-themes button[aria-pressed="true"]{background:rgba(255,255,255,.2);color:#fff}
+.demo-themes button:focus-visible{outline:2px solid #fff;outline-offset:1px}
+.settings-frame{width:100%;height:min(calc(100dvh - 32px),740px);display:flex;flex-direction:column;overflow:hidden;border-radius:8px}
+.glass{position:relative;background:rgba(var(--glass-rgb,22,21,28),.54);backdrop-filter:blur(36px) saturate(80%) brightness(.92);-webkit-backdrop-filter:blur(36px) saturate(80%) brightness(.92);box-shadow:inset 0 0 22px rgba(255,255,255,.04);isolation:isolate}
+.glass:before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;background:linear-gradient(175deg,rgba(255,255,255,.075),transparent 42%)}
+.glass:after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;padding:1px;background:linear-gradient(140deg,rgba(255,255,255,.22),rgba(255,255,255,.08) 28%,rgba(255,255,255,.025) 52%,rgba(255,255,255,.06) 78%,rgba(255,255,255,.14));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+.titlebar{flex:none;height:46px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600}
+.settings-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 20px 18px;scrollbar-width:thin;scrollbar-color:#ffffff30 transparent}
+@media(min-width:621px){
+  .demo-stage{padding:18px 12px 24px;gap:12px}
+  .demo-bar{width:min(100%,580px);min-height:0;padding:0 2px}
+  .settings-frame{height:min(calc(100dvh - 88px),740px);box-shadow:0 26px 60px rgba(0,0,0,.42)}
+}
+@media(max-width:620px){
+  .settings-body{padding:0 12px 16px}
+}
+/* Тема Windows 11 (как body.windows11 в ui/index.html). */
+body.windows11{--text:#f5f5f7;--muted:#b9b8c3;--line:#3d3a44;--surface:#302e37;--accent:#c2b8de;letter-spacing:0}
+body.windows11 .settings-frame{background:#302e37;backdrop-filter:blur(32px) saturate(18%);-webkit-backdrop-filter:blur(32px) saturate(18%);box-shadow:inset 0 0 0 1px #53515c}
+body.windows11 .settings-frame:before,body.windows11 .settings-frame:after{display:none}
+body.windows11 .titlebar{height:50px;justify-content:flex-start;padding:0 20px;font-size:16px}
+/* Тема Revera (как body.revera-glass в ui/index.html). */
+body.revera-glass .settings-frame{background:rgba(20,20,28,.58);backdrop-filter:blur(28px) saturate(175%) brightness(1.02);-webkit-backdrop-filter:blur(28px) saturate(175%) brightness(1.02);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 18px 36px rgba(0,0,0,.26)}
+body.revera-glass .settings-frame:before{background:linear-gradient(170deg,rgba(255,255,255,.10),transparent 34%,rgba(255,255,255,.03) 100%)}
+body.revera-glass .settings-frame:after{background:linear-gradient(135deg,rgba(255,255,255,.64),rgba(255,255,255,.08) 26%,rgba(255,255,255,.02) 50%,rgba(255,255,255,.08) 74%,rgba(255,255,255,.54))}
+
+/* ==========================================================================
+   ENGINE EDITOR: CSS START
+   Переносится в <style> ui/index.html без изменений. Все правила ограничены
+   #engine-panel / #engine-toast; токены берутся из :root и body.windows11
+   текущего index.html (с fallback-значениями). body.revera-glass — светлее карточки.
+   ========================================================================== */
+#engine-panel{
+  --eng-text:var(--text,rgba(255,255,255,.93));
+  --eng-muted:var(--muted,rgba(255,255,255,.58));
+  --eng-line:var(--line,rgba(255,255,255,.09));
+  --eng-surface:var(--surface,rgba(255,255,255,.055));
+  --eng-accent:#eceaf3;
+  --eng-field:rgba(0,0,0,.16);
+  --eng-field-line:rgba(255,255,255,.15);
+  --eng-btn:rgba(255,255,255,.08);
+  --eng-btn-hover:rgba(255,255,255,.14);
+  --eng-track:rgba(255,255,255,.17);
+  --eng-radius:14px;
+  container:engine / inline-size;
+  min-width:0;
+  color:var(--eng-text);
+  font-variant-numeric:tabular-nums;
+}
+#engine-panel [hidden],#engine-toast[hidden]{display:none!important}
+#engine-panel button{font:inherit;color:inherit;cursor:pointer;text-align:left}
+#engine-panel button:disabled{cursor:default;opacity:.42}
+#engine-panel button:focus-visible,#engine-panel input:focus-visible,#engine-panel select:focus-visible,#engine-toast button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+
+/* Заголовок панели и счётчик */
+#engine-panel .engine-head{display:flex;align-items:baseline;justify-content:space-between;gap:4px 10px;flex-wrap:wrap;margin:12px 4px 8px;min-height:18px}
+#engine-panel .engine-title{margin:0;font-size:12px;font-weight:600;color:var(--eng-muted);letter-spacing:.01em}
+#engine-panel .engine-count{font-size:11px;color:var(--eng-muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+
+/* Поиск и сброс фильтра */
+#engine-panel .engine-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px;min-width:0}
+#engine-panel .engine-search{position:relative;flex:1 1 180px;min-width:0;display:flex;align-items:center}
+#engine-panel .engine-search-icon{position:absolute;left:9px;top:50%;width:14px;height:14px;margin-top:-7px;color:var(--eng-muted);pointer-events:none;display:inline-flex}
+#engine-panel .engine-search-icon svg{width:100%;height:100%;display:block}
+#engine-panel .engine-search input{width:100%;height:30px;min-width:0;padding:0 30px 0 29px;border:1px solid var(--eng-field-line);border-radius:8px;background:var(--eng-field);color:var(--eng-text);font:inherit;font-size:12px;user-select:text;transition:border-color .12s,background-color .12s}
+#engine-panel .engine-search input::placeholder{color:var(--eng-muted);opacity:.85}
+#engine-panel .engine-search input::-webkit-search-cancel-button{display:none}
+#engine-panel .engine-search input:focus{outline:none;border-color:rgba(255,255,255,.38);background:rgba(0,0,0,.22)}
+#engine-panel .engine-search:has(input:focus-visible){outline:2px solid #fff;outline-offset:2px;border-radius:8px}
+#engine-panel .engine-search-clear{position:absolute;right:4px;top:50%;width:22px;height:22px;margin-top:-11px;display:grid;place-items:center;padding:0;border:0;border-radius:6px;background:none;color:var(--eng-muted)}
+#engine-panel .engine-search-clear:hover{background:rgba(255,255,255,.12);color:var(--eng-text)}
+#engine-panel .engine-search-clear svg{width:12px;height:12px;display:block}
+#engine-panel .engine-btn{flex:none;height:30px;padding:0 11px;border:1px solid var(--eng-field-line);border-radius:8px;background:var(--eng-btn);color:var(--eng-text);font-size:12px;white-space:nowrap;text-align:center;transition:background-color .12s,border-color .12s}
+#engine-panel .engine-btn:hover:not(:disabled){background:var(--eng-btn-hover);border-color:rgba(255,255,255,.22)}
+
+/* Группы и карточки */
+#engine-panel .engine-groups{display:flex;flex-direction:column;gap:12px;min-width:0}
+#engine-panel .engine-group{min-width:0}
+#engine-panel .engine-group-toggle{display:flex;align-items:center;gap:8px;width:100%;padding:5px 6px 5px 4px;margin:0 0 2px;border:0;border-radius:7px;background:none;color:var(--eng-muted);font-size:12px;font-weight:600;letter-spacing:.01em;transition:background-color .12s,color .12s}
+#engine-panel .engine-group-toggle:hover{background:rgba(255,255,255,.07);color:rgba(255,255,255,.8)}
+#engine-panel .engine-group-title{flex:1;min-width:0;overflow-wrap:anywhere}
+#engine-panel .engine-group-meta{display:flex;align-items:center;gap:6px;flex:none;color:var(--eng-muted)}
+#engine-panel .engine-group-count{font-size:11px;font-weight:500;opacity:.75;font-variant-numeric:tabular-nums}
+#engine-panel .engine-chevron{display:inline-flex;width:12px;height:12px;transition:transform .16s ease}
+#engine-panel .engine-chevron svg{width:100%;height:100%;display:block}
+#engine-panel .engine-group-toggle[aria-expanded="false"] .engine-chevron{transform:rotate(-90deg)}
+#engine-panel .engine-group-body{background:var(--eng-surface);border-radius:var(--eng-radius);box-shadow:inset 0 1px 1px rgba(255,255,255,.18),inset 0 -1px 2px rgba(255,255,255,.035);overflow:hidden;min-width:0}
+
+/* Строки */
+#engine-panel .engine-row{display:flex;align-items:center;gap:12px;min-height:42px;padding:7px 12px;min-width:0}
+#engine-panel .engine-row+.engine-row{border-top:.5px solid var(--eng-line)}
+#engine-panel .engine-label{flex:1 1 auto;min-width:0;font-size:13px;font-weight:500;line-height:1.3;overflow-wrap:anywhere}
+#engine-panel .engine-control{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:none;min-width:0}
+
+/* Число: слайдер + поле + единица */
+#engine-panel .engine-range{-webkit-appearance:none;appearance:none;width:132px;min-width:70px;height:18px;margin:0;padding:0;background:transparent;cursor:pointer;accent-color:var(--eng-accent);flex:none}
+#engine-panel .engine-range::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(to right,var(--eng-accent) 0 var(--fill,0%),var(--eng-track) var(--fill,0%) 100%)}
+#engine-panel .engine-range::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:14px;height:14px;margin-top:-5px;border:0;border-radius:50%;background:var(--eng-accent);box-shadow:0 1px 3px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.5)}
+#engine-panel .engine-range::-moz-range-track{height:4px;border-radius:2px;background:var(--eng-track)}
+#engine-panel .engine-range::-moz-range-progress{height:4px;border-radius:2px;background:var(--eng-accent)}
+#engine-panel .engine-range::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:var(--eng-accent);box-shadow:0 1px 3px rgba(0,0,0,.45)}
+#engine-panel .engine-range:focus-visible{outline:2px solid #fff;outline-offset:2px;border-radius:9px}
+#engine-panel .engine-range:disabled{opacity:.42;cursor:default}
+#engine-panel .engine-num{width:66px;height:28px;flex:none;padding:0 8px;border:1px solid var(--eng-field-line);border-radius:7px;background:var(--eng-field);color:var(--eng-text);font:inherit;font-size:12.5px;font-variant-numeric:tabular-nums;text-align:right;user-select:text;transition:border-color .12s,background-color .12s}
+#engine-panel .engine-num:hover{border-color:rgba(255,255,255,.26)}
+#engine-panel .engine-num:focus{outline:none;border-color:rgba(255,255,255,.42);background:rgba(0,0,0,.24)}
+#engine-panel .engine-num:focus-visible{outline:2px solid #fff;outline-offset:1px}
+#engine-panel .engine-unit{flex:none;width:30px;font-size:11.5px;color:var(--eng-muted);text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Select и строка */
+#engine-panel .engine-select{height:28px;max-width:190px;min-width:0;padding:0 8px;border:1px solid var(--eng-field-line);border-radius:7px;background:var(--eng-btn);color:var(--eng-text);font:inherit;font-size:12.5px;cursor:pointer;transition:border-color .12s,background-color .12s}
+#engine-panel .engine-select:hover{border-color:rgba(255,255,255,.26);background:var(--eng-btn-hover)}
+#engine-panel .engine-text{width:190px;max-width:190px;height:28px;min-width:0;padding:0 8px;border:1px solid var(--eng-field-line);border-radius:7px;background:var(--eng-field);color:var(--eng-text);font:inherit;font-size:12.5px;user-select:text;transition:border-color .12s,background-color .12s}
+#engine-panel .engine-text:hover{border-color:rgba(255,255,255,.26)}
+#engine-panel .engine-text:focus{outline:none;border-color:rgba(255,255,255,.42);background:rgba(0,0,0,.24)}
+#engine-panel .engine-text:focus-visible{outline:2px solid #fff;outline-offset:1px}
+
+/* Switch */
+#engine-panel .engine-switch{position:relative;flex:none;width:32px;height:19px;padding:0;border:0;border-radius:12px;background:var(--eng-track);transition:background-color .16s}
+#engine-panel .engine-switch:after{content:"";position:absolute;left:2px;top:2px;width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.35);transition:left .16s ease}
+#engine-panel .engine-switch[aria-checked="true"]{background:rgba(235,235,245,.85)}
+#engine-panel .engine-switch[aria-checked="true"]:after{left:15px}
+#engine-panel .engine-switch:hover:not(:disabled){outline:1px solid var(--eng-muted);outline-offset:2px}
+#engine-panel .engine-switch:focus-visible{outline:2px solid #fff;outline-offset:3px}
+
+/* Пустые состояния */
+#engine-panel .engine-empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:26px 18px;border-radius:var(--eng-radius);background:var(--eng-surface);box-shadow:inset 0 1px 1px rgba(255,255,255,.18),inset 0 -1px 2px rgba(255,255,255,.035);text-align:center}
+#engine-panel .engine-empty-icon{display:inline-flex;width:26px;height:26px;color:var(--eng-muted);opacity:.8;margin-bottom:2px}
+#engine-panel .engine-empty-icon svg{width:100%;height:100%;display:block}
+#engine-panel .engine-empty-title{margin:0;font-size:13px;font-weight:600;color:var(--eng-text);line-height:1.35}
+#engine-panel .engine-empty-sub{margin:0;font-size:12px;color:var(--eng-muted);line-height:1.4;max-width:36ch}
+#engine-panel .engine-empty .engine-btn{margin-top:8px}
+
+/* Узкая панель (окно 360px и меньше): подпись сверху, контролы на всю ширину */
+@container engine (max-width:430px){
+  #engine-panel .engine-row{flex-wrap:wrap;gap:6px 10px;padding:9px 12px}
+  #engine-panel .engine-row:not([data-kind="bool"]) .engine-label{flex:1 1 100%}
+  #engine-panel .engine-row:not([data-kind="bool"]) .engine-control{flex:1 1 100%;justify-content:flex-start}
+  #engine-panel .engine-row[data-kind="number"] .engine-range{flex:1 1 auto;width:auto;min-width:60px}
+  #engine-panel .engine-num{margin-left:auto}
+  #engine-panel .engine-select,#engine-panel .engine-text{flex:1 1 auto;width:auto;max-width:none}
+}
+
+/* Тост (отдельный элемент вне #engine-panel, чтобы container-type не ломал position:fixed) */
+#engine-toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:8px;width:max-content;max-width:min(520px,calc(100vw - 24px));padding:8px 8px 8px 12px;border:1px solid rgba(255,255,255,.25);border-radius:10px;background:#302f36;box-shadow:0 12px 30px rgba(0,0,0,.38);color:var(--text,rgba(255,255,255,.93));font-family:"Segoe UI Variable","Segoe UI",system-ui,sans-serif;font-size:12px;line-height:16px;letter-spacing:-.01em}
+#engine-toast.bad{background:#3b302c;border-color:#a18770}
+#engine-toast .engine-toast-text{flex:1;min-width:0;max-height:96px;overflow:auto;scrollbar-width:thin;overflow-wrap:anywhere;user-select:text}
+#engine-toast .engine-toast-close{flex:none;display:grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:5px;background:none;color:inherit;cursor:pointer}
+#engine-toast .engine-toast-close:hover{background:rgba(255,255,255,.12)}
+#engine-toast .engine-toast-close svg{width:12px;height:12px;display:block}
+
+/* Windows 11: плоский Fluent — фон #302e37, карточки #36333d, selected #45414f, акцент #c2b8de, радиус 5px */
+body.windows11 #engine-panel{
+  --eng-text:#f5f5f7;
+  --eng-muted:#b9b8c3;
+  --eng-line:#3d3a44;
+  --eng-surface:#36333d;
+  --eng-accent:#c2b8de;
+  --eng-field:#35333c;
+  --eng-field-line:#55515e;
+  --eng-btn:#35333c;
+  --eng-btn-hover:#45414f;
+  --eng-track:#4a4752;
+  --eng-radius:5px;
+  letter-spacing:0;
+}
+body.windows11 #engine-panel .engine-title{font-size:14px;color:#f5f5f7}
+body.windows11 #engine-panel .engine-group-toggle{color:#f5f5f7;font-size:14px;font-weight:400;padding:5px 8px;margin-bottom:3px;border-radius:4px}
+body.windows11 #engine-panel .engine-group-toggle:hover,body.windows11 #engine-panel .engine-group-toggle:active{background:#45414f;color:#f5f5f7}
+body.windows11 #engine-panel .engine-group-body{background:#36333d;box-shadow:inset 0 0 0 .6px #47434f}
+body.windows11 #engine-panel .engine-row{min-height:38px;padding:6px 12px}
+body.windows11 #engine-panel .engine-label{font-weight:400}
+body.windows11 #engine-panel .engine-btn,body.windows11 #engine-panel .engine-search input,body.windows11 #engine-panel .engine-num,body.windows11 #engine-panel .engine-select,body.windows11 #engine-panel .engine-text{border-radius:4px;background:#35333c;border-color:#55515e}
+body.windows11 #engine-panel .engine-btn:hover:not(:disabled){background:#45414f;border-color:#6a6675}
+body.windows11 #engine-panel .engine-btn:active:not(:disabled){background:#45414f}
+body.windows11 #engine-panel .engine-search input:focus,body.windows11 #engine-panel .engine-num:focus,body.windows11 #engine-panel .engine-text:focus{background:#2c2a33;border-color:#c2b8de}
+body.windows11 #engine-panel .engine-switch{width:38px;height:20px;border-radius:10px;background:#414047;box-shadow:inset 0 0 0 1px #85828b}
+body.windows11 #engine-panel .engine-switch:after{left:4px;top:4px;width:12px;height:12px;background:#d3d1d8;box-shadow:none}
+body.windows11 #engine-panel .engine-switch[aria-checked="true"]{background:#c2b8de;box-shadow:none}
+body.windows11 #engine-panel .engine-switch[aria-checked="true"]:after{left:22px;background:#25222d}
+body.windows11 #engine-panel .engine-range::-webkit-slider-thumb{width:16px;height:16px;margin-top:-6px;background:radial-gradient(circle at center,#36333d 0 3px,#c2b8de 3.5px);box-shadow:none}
+body.windows11 #engine-panel .engine-empty{background:#36333d;box-shadow:inset 0 0 0 .6px #47434f}
+body.windows11 #engine-panel .engine-select option{background:#302e37;color:#f5f5f7}
+
+/* Revera: чуть более светлые стеклянные карточки */
+body.revera-glass #engine-panel .engine-group-body,body.revera-glass #engine-panel .engine-empty{background:rgba(255,255,255,.085);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),inset 0 -1px 0 rgba(255,255,255,.05)}
+body.revera-glass #engine-panel .engine-btn,body.revera-glass #engine-panel .engine-select{background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.17)}
+body.revera-glass #engine-panel .engine-search input,body.revera-glass #engine-panel .engine-num,body.revera-glass #engine-panel .engine-text{background:rgba(0,0,0,.18);border-color:rgba(255,255,255,.17)}
+
+@media(prefers-reduced-motion:reduce){
+  #engine-panel *,#engine-panel *:before,#engine-panel *:after,#engine-toast *{transition:none!important;animation:none!important}
+}
+@media(forced-colors:active){
+  #engine-panel .engine-group-body,#engine-panel .engine-empty{border:1px solid CanvasText}
+  #engine-panel .engine-switch,#engine-panel .engine-btn{border:1px solid ButtonText}
+}
+/* ==========================================================================
+   ENGINE EDITOR: CSS END
+   ========================================================================== */
+</style>
+</head>
+<body>
+<div class="demo-stage">
+  <div class="demo-bar">
+    <span class="demo-tag">Прототип · демо-данные (в приложении state приходит от хоста)</span>
+    <div class="demo-themes" role="group" aria-label="Стиль оформления">
+      <button type="button" data-theme="default" aria-pressed="true">Стекло</button>
+      <button type="button" data-theme="windows11" aria-pressed="false">Windows 11</button>
+      <button type="button" data-theme="revera-glass" aria-pressed="false">Revera</button>
+    </div>
+  </div>
+  <div class="settings-frame glass" role="region" aria-label="Настройки — прототип">
+    <header class="titlebar">Настройки</header>
+    <main class="settings-body" id="settings-scroll" tabindex="0" aria-label="Параметры приложения">
+<!-- ==========================================================================
+     ENGINE EDITOR: HTML START
+     Переносится внутрь <main class="settings-body"> ui/index.html.
+     #engine-toast — отдельный элемент после секции; если в index.html используется
+     существующий #toast, этот блок можно не переносить (см. комментарий в JS).
+     ========================================================================== -->
+<section id="engine-panel" class="engine-panel" aria-labelledby="engine-heading">
+  <div class="engine-head">
+    <h2 id="engine-heading" class="engine-title">Параметры движка</h2>
+    <span id="engine-count" class="engine-count" role="status" aria-live="polite"></span>
+  </div>
+  <div id="engine-tools" class="engine-tools">
+    <div class="engine-search">
+      <span class="engine-search-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="8.6" cy="8.6" r="5.4"/><path d="m12.8 12.8 4 4"/></svg></span>
+      <input id="engine-filter" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false" placeholder="Поиск по названию или пути" aria-label="Поиск по параметрам движка">
+      <button id="engine-filter-clear" class="engine-search-clear" type="button" aria-label="Очистить поиск" hidden><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button>
+    </div>
+    <button id="engine-reset-filter" class="engine-btn" type="button" disabled>Сбросить фильтр</button>
+  </div>
+  <div id="engine-groups" class="engine-groups"></div>
+  <div id="engine-unavailable" class="engine-empty" hidden>
+    <span class="engine-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 12h5M8 15h3"/></svg></span>
+    <p class="engine-empty-title">Схема параметров движка пока недоступна</p>
+    <p class="engine-empty-sub">Параметры появятся, когда движок передаст схему.</p>
+  </div>
+  <div id="engine-no-results" class="engine-empty" hidden>
+    <span class="engine-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 4.5 4.5M8 10.5h5"/></svg></span>
+    <p class="engine-empty-title">Ничего не найдено</p>
+    <p class="engine-empty-sub">Проверь запрос или сбрось фильтр.</p>
+    <button id="engine-no-results-reset" class="engine-btn" type="button">Сбросить фильтр</button>
+  </div>
+</section>
+<div id="engine-toast" class="engine-toast" role="alert" hidden>
+  <span id="engine-toast-text" class="engine-toast-text" tabindex="0"></span>
+  <button id="engine-toast-close" class="engine-toast-close" type="button" aria-label="Закрыть уведомление"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button>
+</div>
+<!-- ==========================================================================
+     ENGINE EDITOR: HTML END
+     ========================================================================== -->
+    </main>
+  </div>
+</div>
+<script>
+"use strict";
+/* ==========================================================================
+   DEMO ONLY — фикстура для показа рендера при открытии файла напрямую.
+   НЕ реальные данные: в приложении modeSchema/modeConfig приходят от хоста.
+   ========================================================================== */
+var DEMO_BOOST_OPTIONS=[
+  {value:0,label:'Выключен'},
+  {value:1,label:'Включён'},
+  {value:2,label:'Агрессивный'}
+];
+function demoModeSchema(key,group){
+  return [
+    {path:'modes.'+key+'.temperatureC',label:'Температура',unit:'°C',min:45,max:100,step:1,group:group,type:'number'},
+    {path:'modes.'+key+'.cpuMaxPercent',label:'Максимум CPU',unit:'%',min:10,max:100,step:5,group:group,type:'number'},
+    {path:'modes.'+key+'.boostMode',label:'Режим Boost',unit:'',group:group,type:'select',options:DEMO_BOOST_OPTIONS},
+    {path:'modes.'+key+'.stapmLimitMw',label:'Лимит Stapm',unit:'мВт',min:3000,max:45000,step:500,group:group,type:'number'},
+    {path:'modes.'+key+'.fastLimitMw',label:'Лимит Fast',unit:'мВт',min:3000,max:60000,step:500,group:group,type:'number'},
+    {path:'modes.'+key+'.slowLimitMw',label:'Лимит Slow',unit:'мВт',min:3000,max:60000,step:500,group:group,type:'number'},
+    {path:'modes.'+key+'.tctlTempC',label:'Температура Tctl',unit:'°C',min:60,max:105,step:1,group:group,type:'number'}
+  ];
+}
+var DEMO_SCHEMA=[]
+  .concat(demoModeSchema('0','Автономия'))
+  .concat(demoModeSchema('1','Тихий режим'))
+  .concat(demoModeSchema('2','Баланс'))
+  .concat(demoModeSchema('3','Мощность'))
+  .concat([
+    {path:'autonomy.cpuMaxPercent',label:'Максимум CPU',unit:'%',min:10,max:100,step:5,group:'Автономия · DC',type:'number'},
+    {path:'autonomy.cpuMinPercent',label:'Минимум CPU',unit:'%',min:5,max:50,step:5,group:'Автономия · DC',type:'number'},
+    {path:'autonomy.stapmLimitMw',label:'Лимит Stapm',unit:'мВт',min:1500,max:30000,step:500,group:'Автономия · DC',type:'number'},
+    {path:'autonomy.slowLimitMw',label:'Лимит Slow',unit:'мВт',min:2000,max:30000,step:500,group:'Автономия · DC',type:'number'},
+    {path:'autonomy.tctlTempC',label:'Температура Tctl',unit:'°C',min:60,max:100,step:1,group:'Автономия · DC',type:'number'},
+    {path:'hwinfo.pollIntervalMs',label:'Интервал опроса',unit:'мс',min:250,max:5000,step:250,group:'HWiNFO',type:'number'},
+    {path:'hwinfo.sensorIntervalSec',label:'Интервал датчиков',unit:'с',min:0.25,max:5,step:0.25,group:'HWiNFO',type:'number'},
+    {path:'hwinfo.staleTimeoutSec',label:'Таймаут устаревания',unit:'с',min:5,max:120,step:5,group:'HWiNFO',type:'number'},
+    {path:'hwinfo.sensorIndex',label:'Индекс датчика',unit:'',group:'HWiNFO',type:'number'},
+    {path:'hwinfo.sensorName',label:'Имя датчика',unit:'',group:'HWiNFO',type:'string'},
+    {path:'flags.restoreOnExit',label:'Восстанавливать план при выходе',group:'Флаги',type:'bool'},
+    {path:'flags.notifyOnModeChange',label:'Уведомлять о смене режима',group:'Флаги',type:'bool'},
+    {path:'flags.pauseOnFullscreen',label:'Скрывать виджет в полноэкранном режиме',group:'Флаги',type:'bool'},
+    {path:'flags.logRyzenAdjOutput',label:'Сохранять вывод RyzenAdj в журнал',group:'Флаги',type:'bool'}
+  ]);
+var DEMO_CONFIG={
+  modes:[
+    {temperatureC:55,cpuMaxPercent:55,boostMode:1,stapmLimitMw:6000,fastLimitMw:12000,slowLimitMw:15000,tctlTempC:85},
+    {temperatureC:60,cpuMaxPercent:60,boostMode:0,stapmLimitMw:5000,fastLimitMw:10000,slowLimitMw:12000,tctlTempC:80},
+    {temperatureC:75,cpuMaxPercent:75,boostMode:1,stapmLimitMw:10000,fastLimitMw:20000,slowLimitMw:25000,tctlTempC:90},
+    {temperatureC:95,cpuMaxPercent:95,boostMode:2,stapmLimitMw:15000,fastLimitMw:30000,slowLimitMw:40000,tctlTempC:95}
+  ],
+  autonomy:{cpuMaxPercent:60,cpuMinPercent:25,stapmLimitMw:3500,slowLimitMw:8000,tctlTempC:80},
+  hwinfo:{pollIntervalMs:1000,sensorIntervalSec:0.5,staleTimeoutSec:10,sensorIndex:0,sensorName:'CPU Package'},
+  flags:{restoreOnExit:true,notifyOnModeChange:false,pauseOnFullscreen:true,logRyzenAdjOutput:false}
+};
+
+/* ==========================================================================
+   ENGINE EDITOR: JS START
+   Переносится в <script> ui/index.html (после разметки). Публичный API:
+   - window.__renderModeEditor(state) — построить/синхронизировать редактор по
+     state.modeSchema и state.modeConfig. Вызывать в render() и при каждом state от хоста.
+   - window.__modeEditorToast(detail, bad) — тост (необязателен, если в index.html
+     уже есть свой #toast и ветка type==='toast' в __host).
+   Изменения: оптимистично пишутся в state.modeConfig и отправляются хосту
+   {cmd:'setModeConfig', path, value} через window.chrome.webview.postMessage(JSON).
+   ========================================================================== */
+(function(){
+  'use strict';
+  var CHEVRON='<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2.5 4.5 3.5 3.5 3.5-3.5"/></svg>';
+  var root=null,els=null,hostState=null,items=[],groups=[],schemaKey=null,filterQuery='',toastTimer=0,initialized=false;
+  var collapsed=Object.create(null);
+
+  function normalizeText(s){return String(s==null?'':s).toLowerCase().replace(/ё/g,'е');}
+  function plural(n,forms){var n10=n%10,n100=n%100;if(n10===1&&n100!==11)return forms[0];if(n10>=2&&n10<=4&&(n100<12||n100>14))return forms[1];return forms[2];}
+
+  function getByPath(obj,path){
+    if(!obj||typeof path!=='string')return undefined;
+    var parts=path.split('.'),cur=obj;
+    for(var i=0;i<parts.length;i++){if(cur==null)return undefined;cur=cur[parts[i]];}
+    return cur;
+  }
+  function setByPath(obj,path,value){
+    var parts=path.split('.'),cur=obj;
+    for(var i=0;i<parts.length-1;i++){
+      var key=parts[i],next=cur[key];
+      if(next==null||typeof next!=='object'){next={};cur[key]=next;}
+      cur=next;
+    }
+    cur[parts[parts.length-1]]=value;
+    return obj;
+  }
+
+  function finiteOrNull(v){
+    if(typeof v==='number'&&isFinite(v))return v;
+    if(typeof v==='string'&&v.trim()!==''){
+      var n=Number(v.replace(',','.'));
+      if(isFinite(n))return n;
+    }
+    return null;
+  }
+  function toBool(v){
+    if(typeof v==='boolean')return v;
+    if(typeof v==='number')return v!==0;
+    if(typeof v==='string')return /^(true|1|on|yes|да)$/i.test(v.trim());
+    return false;
+  }
+  function parseNumberText(text){
+    var s=String(text==null?'':text).trim().replace(/[\s\u00a0\u202f]/g,'').replace(/[,\u066b]/g,'.').replace(/\u2212/g,'-');
+    if(!s||!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(s))return null;
+    var n=Number(s);
+    return isFinite(n)?n:null;
+  }
+  function toNumber(v,fallback){
+    if(typeof v==='number'&&isFinite(v))return v;
+    if(typeof v==='string'){var n=parseNumberText(v);if(n!=null)return n;}
+    return fallback;
+  }
+  function decimalsOf(step){
+    if(!(step>0)||!isFinite(step))return null;
+    var m=/(?:\.(\d+))?(?:e([-+]\d+))?$/i.exec(String(step));
+    if(!m)return 0;
+    var frac=m[1]?m[1].length:0,exp=m[2]?parseInt(m[2],10):0;
+    return Math.max(0,Math.min(10,frac-exp));
+  }
+  function formatNumber(n,decimals){
+    if(typeof n!=='number'||!isFinite(n))return '';
+    var d=decimals==null?4:Math.max(0,Math.min(6,decimals));
+    var s=n.toFixed(d);
+    if(d>0&&s.indexOf('.')!==-1)s=s.replace(/0+$/,'').replace(/\.$/,'');
+    return s.replace('.',',');
+  }
+  function clampSnap(n,item){
+    var v=n;
+    if(item.min!=null)v=Math.max(item.min,v);
+    if(item.max!=null)v=Math.min(item.max,v);
+    if(item.step!=null&&item.step>0){
+      var base=item.min!=null?item.min:0;
+      var d=decimalsOf(item.step)||0;
+      v=Math.round((v-base)/item.step)*item.step+base;
+      v=Number(v.toFixed(Math.min(10,d+2)));
+      if(item.min!=null)v=Math.max(item.min,v);
+      if(item.max!=null)v=Math.min(item.max,v);
+    }
+    if(Object.is(v,-0))v=0;
+    return v;
+  }
+  function defaultValueFor(item,kind){
+    if(kind==='number'){
+      if(item.min!=null&&item.max!=null)return clampSnap(item.min,item);
+      return item.min!=null?item.min:0;
+    }
+    if(kind==='bool')return false;
+    if(kind==='select')return item.options.length?item.options[0].value:'';
+    return '';
+  }
+  function normalizeOptions(raw){
+    if(!Array.isArray(raw))return [];
+    var out=[];
+    raw.forEach(function(opt){
+      if(opt&&typeof opt==='object'){
+        if(!('value' in opt))return;
+        out.push({value:opt.value,label:opt.label!=null?String(opt.label):String(opt.value)});
+      }else if(opt!=null){
+        out.push({value:opt,label:String(opt)});
+      }
+    });
+    return out;
+  }
+  function kindOf(raw,value,options){
+    var t=typeof raw.type==='string'?raw.type.trim().toLowerCase():'';
+    if(options.length)return 'select';
+    if(t==='bool'||t==='boolean'||t==='switch'||t==='toggle')return 'bool';
+    if(t==='select'||t==='enum'||t==='string'||t==='text')return 'string';
+    if(t==='number'||t==='int'||t==='integer'||t==='float'||t==='double'||t==='decimal')return 'number';
+    if(typeof value==='number')return 'number';
+    if(typeof value==='boolean')return 'bool';
+    if(typeof value==='string')return 'string';
+    if(finiteOrNull(raw.min)!=null||finiteOrNull(raw.max)!=null||finiteOrNull(raw.step)!=null)return 'number';
+    return 'string';
+  }
+
+  function currentConfig(){
+    if(!hostState)return {};
+    if(!hostState.modeConfig||typeof hostState.modeConfig!=='object')hostState.modeConfig={};
+    return hostState.modeConfig;
+  }
+  function postToHost(message){
+    if(window.chrome&&window.chrome.webview&&typeof window.chrome.webview.postMessage==='function'){
+      window.chrome.webview.postMessage(JSON.stringify(message));
+    }
+  }
+
+  function init(){
+    if(initialized)return;
+    root=document.getElementById('engine-panel');
+    if(!root)return;
+    initialized=true;
+    els={
+      count:document.getElementById('engine-count'),
+      tools:document.getElementById('engine-tools'),
+      filter:document.getElementById('engine-filter'),
+      clear:document.getElementById('engine-filter-clear'),
+      reset:document.getElementById('engine-reset-filter'),
+      groups:document.getElementById('engine-groups'),
+      unavailable:document.getElementById('engine-unavailable'),
+      noResults:document.getElementById('engine-no-results'),
+      noResultsReset:document.getElementById('engine-no-results-reset'),
+      toast:document.getElementById('engine-toast'),
+      toastText:document.getElementById('engine-toast-text'),
+      toastClose:document.getElementById('engine-toast-close')
+    };
+    els.filter.addEventListener('input',function(){filterQuery=els.filter.value;applyFilter();});
+    els.filter.addEventListener('keydown',function(e){
+      if(e.key==='Escape'&&els.filter.value){e.preventDefault();e.stopPropagation();resetFilter(true);}
+    });
+    els.clear.addEventListener('click',function(){resetFilter(true);});
+    els.reset.addEventListener('click',function(){resetFilter(true);});
+    els.noResultsReset.addEventListener('click',function(){resetFilter(true);});
+    if(els.toastClose)els.toastClose.addEventListener('click',dismissToast);
+    document.addEventListener('keydown',function(e){
+      if(e.key==='Escape'&&els.toast&&!els.toast.hidden)dismissToast();
+    });
+  }
+
+  function normalizeSchema(schema,config){
+    var out=[];
+    schema.forEach(function(raw){
+      if(!raw||typeof raw!=='object'||typeof raw.path!=='string'||!raw.path)return;
+      var value=getByPath(config,raw.path);
+      var options=normalizeOptions(raw.options!=null?raw.options:raw.enum);
+      var kind=kindOf(raw,value,options);
+      var item={
+        index:out.length,
+        path:raw.path,
+        label:typeof raw.label==='string'&&raw.label.trim()?raw.label.trim():raw.path,
+        group:typeof raw.group==='string'&&raw.group.trim()?raw.group.trim():'Прочие параметры',
+        unit:typeof raw.unit==='string'?raw.unit:'',
+        kind:kind,
+        options:options,
+        min:finiteOrNull(raw.min),
+        max:finiteOrNull(raw.max),
+        step:finiteOrNull(raw.step),
+        value:value,
+        els:null
+      };
+      if(item.step!=null&&item.step<=0)item.step=null;
+      item.hasSlider=kind==='number'&&item.min!=null&&item.max!=null&&item.max>item.min;
+      item.decimals=kind==='number'?decimalsOf(item.step):null;
+      out.push(item);
+    });
+    return out;
+  }
+
+  function buildRow(item){
+    var row=document.createElement('div');
+    row.className='engine-row';
+    row.dataset.path=item.path;
+    row.dataset.kind=item.kind;
+    row.dataset.group=item.group;
+    var label=document.createElement('span');
+    label.className='engine-label';
+    label.id='engine-label-'+item.index;
+    label.textContent=item.label;
+    label.title=item.path;
+    row.appendChild(label);
+    var control=document.createElement('div');
+    control.className='engine-control';
+    var e={};
+    if(item.kind==='number'){
+      if(item.hasSlider){
+        var range=document.createElement('input');
+        range.type='range';
+        range.className='engine-range';
+        range.dataset.role='range';
+        range.min=String(item.min);
+        range.max=String(item.max);
+        range.step=item.step!=null?String(item.step):'any';
+        range.setAttribute('aria-label',item.label+(item.unit?', '+item.unit:''));
+        range.addEventListener('input',function(){previewNumber(item,range.value,'range');});
+        range.addEventListener('change',function(){commitNumberText(item,range.value);});
+        e.range=range;
+        control.appendChild(range);
+      }
+      var num=document.createElement('input');
+      num.type='text';
+      num.className='engine-num';
+      num.dataset.role='number';
+      num.inputMode=item.decimals?'decimal':'numeric';
+      num.autocomplete='off';
+      num.spellcheck=false;
+      num.setAttribute('aria-label',item.label+(item.unit?', '+item.unit:''));
+      num.addEventListener('input',function(){previewNumber(item,num.value,'num');});
+      num.addEventListener('change',function(){commitNumberText(item,num.value);});
+      num.addEventListener('keydown',function(ev){
+        if(ev.key==='Enter'){ev.preventDefault();commitNumberText(item,num.value);num.blur();}
+        else if(ev.key==='Escape'){ev.preventDefault();ev.stopPropagation();syncItem(item,getByPath(currentConfig(),item.path));num.blur();}
+      });
+      e.num=num;
+      control.appendChild(num);
+      var unit=document.createElement('span');
+      unit.className='engine-unit';
+      unit.textContent=item.unit||'';
+      if(!item.unit)unit.setAttribute('aria-hidden','true');
+      e.unit=unit;
+      control.appendChild(unit);
+    }else if(item.kind==='bool'){
+      var sw=document.createElement('button');
+      sw.type='button';
+      sw.className='engine-switch';
+      sw.dataset.role='switch';
+      sw.setAttribute('role','switch');
+      sw.setAttribute('aria-checked','false');
+      sw.setAttribute('aria-labelledby',label.id);
+      sw.addEventListener('click',function(){
+        var next=!toBool(getByPath(currentConfig(),item.path));
+        sw.setAttribute('aria-checked',String(next));
+        commitValue(item,next);
+      });
+      e.sw=sw;
+      control.appendChild(sw);
+    }else if(item.kind==='select'){
+      var sel=document.createElement('select');
+      sel.className='engine-select';
+      sel.dataset.role='select';
+      sel.setAttribute('aria-label',item.label);
+      item.options.forEach(function(opt){
+        var o=document.createElement('option');
+        o.value=String(opt.value);
+        o.textContent=opt.label;
+        o._rawValue=opt.value;
+        sel.appendChild(o);
+      });
+      sel.addEventListener('change',function(){
+        var o=sel.options[sel.selectedIndex];
+        commitValue(item,o?o._rawValue:sel.value);
+      });
+      e.sel=sel;
+      control.appendChild(sel);
+    }else{
+      var text=document.createElement('input');
+      text.type='text';
+      text.className='engine-text';
+      text.dataset.role='text';
+      text.autocomplete='off';
+      text.spellcheck=false;
+      text.setAttribute('aria-label',item.label);
+      text.addEventListener('change',function(){commitValue(item,text.value);});
+      text.addEventListener('keydown',function(ev){
+        if(ev.key==='Enter'){ev.preventDefault();commitValue(item,text.value);text.blur();}
+        else if(ev.key==='Escape'){ev.preventDefault();ev.stopPropagation();syncItem(item,getByPath(currentConfig(),item.path));text.blur();}
+      });
+      e.text=text;
+      control.appendChild(text);
+    }
+    item.els=e;
+    row.appendChild(control);
+    return row;
+  }
+
+  function buildEditor(schema,config){
+    items=normalizeSchema(schema,config);
+    groups=[];
+    els.groups.replaceChildren();
+    var map=Object.create(null);
+    items.forEach(function(item){
+      var g=map[item.group];
+      if(!g){g={name:item.group,items:[],section:null,toggle:null,body:null,countEl:null};map[item.group]=g;groups.push(g);}
+      g.items.push(item);
+    });
+    groups.forEach(function(g,gi){
+      var section=document.createElement('section');
+      section.className='engine-group';
+      section.dataset.group=g.name;
+      var bodyId='engine-group-body-'+gi,headId='engine-group-head-'+gi;
+      var toggle=document.createElement('button');
+      toggle.type='button';
+      toggle.className='engine-group-toggle';
+      toggle.id=headId;
+      toggle.setAttribute('aria-expanded',collapsed[g.name]?'false':'true');
+      toggle.setAttribute('aria-controls',bodyId);
+      var title=document.createElement('span');
+      title.className='engine-group-title';
+      title.textContent=g.name;
+      var meta=document.createElement('span');
+      meta.className='engine-group-meta';
+      var countEl=document.createElement('span');
+      countEl.className='engine-group-count';
+      countEl.textContent=String(g.items.length);
+      var chevron=document.createElement('span');
+      chevron.className='engine-chevron';
+      chevron.setAttribute('aria-hidden','true');
+      chevron.innerHTML=CHEVRON;
+      meta.appendChild(countEl);
+      meta.appendChild(chevron);
+      toggle.appendChild(title);
+      toggle.appendChild(meta);
+      var body=document.createElement('div');
+      body.className='engine-group-body';
+      body.id=bodyId;
+      body.setAttribute('role','group');
+      body.setAttribute('aria-labelledby',headId);
+      body.hidden=!!collapsed[g.name];
+      toggle.addEventListener('click',function(){
+        var expanded=toggle.getAttribute('aria-expanded')!=='true';
+        toggle.setAttribute('aria-expanded',String(expanded));
+        body.hidden=!expanded;
+        if(expanded)delete collapsed[g.name];else collapsed[g.name]=true;
+      });
+      g.section=section;g.toggle=toggle;g.body=body;g.countEl=countEl;
+      g.items.forEach(function(item){
+        var row=buildRow(item);
+        item.row=row;
+        item.haystack=normalizeText([item.label,item.path,item.group,item.unit].join(' '));
+        body.appendChild(row);
+      });
+      section.appendChild(toggle);
+      section.appendChild(body);
+      els.groups.appendChild(section);
+    });
+    els.groups.hidden=items.length===0;
+  }
+
+  function ensureSelectValue(item,rawValue){
+    var sel=item.els.sel,target=rawValue==null?'':String(rawValue),found=-1,i;
+    for(i=0;i<sel.options.length;i++){
+      var o=sel.options[i];
+      if(o.dataset.fallback==='true')continue;
+      if(String(o._rawValue)===target){found=i;break;}
+    }
+    if(found<0){
+      var fb=sel.querySelector('option[data-fallback="true"]');
+      if(!fb){fb=document.createElement('option');fb.dataset.fallback='true';sel.appendChild(fb);}
+      fb.value=target;
+      fb.textContent=target===''?'—':target;
+      fb._rawValue=rawValue==null?'':rawValue;
+      found=fb.index;
+    }
+    sel.selectedIndex=found;
+  }
+  function updateRangeFill(item,value){
+    var range=item.els&&item.els.range;
+    if(!range||item.min==null||item.max==null||item.max<=item.min)return;
+    var pct=((value-item.min)/(item.max-item.min))*100;
+    pct=Math.max(0,Math.min(100,pct));
+    range.style.setProperty('--fill',pct.toFixed(2)+'%');
+  }
+  function syncItem(item,rawValue){
+    var e=item.els;
+    if(!e)return;
+    if(item.kind==='number'){
+      var n=toNumber(rawValue,defaultValueFor(item,'number'));
+      item.value=n;
+      if(e.range){
+        var rv=n;
+        if(item.min!=null)rv=Math.max(item.min,rv);
+        if(item.max!=null)rv=Math.min(item.max,rv);
+        e.range.value=String(rv);
+        updateRangeFill(item,rv);
+      }
+      e.num.value=formatNumber(n,item.decimals);
+    }else if(item.kind==='bool'){
+      var b=toBool(rawValue);
+      item.value=b;
+      e.sw.setAttribute('aria-checked',String(b));
+    }else if(item.kind==='select'){
+      item.value=rawValue;
+      ensureSelectValue(item,rawValue);
+    }else{
+      item.value=rawValue;
+      e.text.value=rawValue==null?'':String(rawValue);
+    }
+  }
+  function previewNumber(item,text,source){
+    var e=item.els,n=parseNumberText(text);
+    if(n==null)return;
+    if(source==='range'){
+      if(e.num)e.num.value=formatNumber(n,item.decimals);
+      updateRangeFill(item,n);
+    }else if(e.range){
+      var v=n;
+      if(item.min!=null)v=Math.max(item.min,v);
+      if(item.max!=null)v=Math.min(item.max,v);
+      e.range.value=String(v);
+      updateRangeFill(item,v);
+    }
+  }
+  function sameValue(item,prev,value){
+    if(item.kind==='number')return toNumber(prev,defaultValueFor(item,'number'))===value;
+    if(item.kind==='bool')return toBool(prev)===value;
+    if(item.kind==='select')return prev===value||(prev!=null&&String(prev)===String(value));
+    return (prev==null?'':String(prev))===String(value);
+  }
+  function commitValue(item,value){
+    var config=currentConfig();
+    var prev=getByPath(config,item.path);
+    if(sameValue(item,prev,value)){syncItem(item,prev);return;}
+    setByPath(config,item.path,value);
+    syncItem(item,value);
+    postToHost({cmd:'setModeConfig',path:item.path,value:value});
+  }
+  function commitNumberText(item,text){
+    var n=parseNumberText(text);
+    if(n==null){syncItem(item,getByPath(currentConfig(),item.path));return;}
+    commitValue(item,clampSnap(n,item));
+  }
+
+  function applyFilter(){
+    if(!initialized||!els)return;
+    var tokens=normalizeText(filterQuery).trim().split(/\s+/).filter(Boolean);
+    var filtering=tokens.length>0,total=items.length,visible=0;
+    groups.forEach(function(g){
+      var shown=0;
+      g.items.forEach(function(item){
+        var match=!filtering||tokens.every(function(t){return item.haystack.indexOf(t)!==-1;});
+        item.row.hidden=!match;
+        if(match)shown++;
+      });
+      g.section.hidden=shown===0;
+      g.countEl.textContent=String(filtering?shown:g.items.length);
+      visible+=shown;
+    });
+    els.count.textContent=filtering?'Найдено '+visible+' из '+total:total+' '+plural(total,['параметр','параметра','параметров']);
+    els.noResults.hidden=!(filtering&&visible===0);
+    els.reset.disabled=!filtering;
+    els.clear.hidden=!filtering;
+    els.groups.hidden=total===0;
+  }
+  function resetFilter(focus){
+    filterQuery='';
+    if(els&&els.filter)els.filter.value='';
+    applyFilter();
+    if(focus&&els&&els.filter)els.filter.focus();
+  }
+  function showUnavailable(){
+    schemaKey='unavailable';
+    items=[];groups=[];
+    els.groups.replaceChildren();
+    els.groups.hidden=true;
+    els.tools.hidden=true;
+    els.count.hidden=true;
+    els.count.textContent='';
+    els.unavailable.hidden=false;
+    els.noResults.hidden=true;
+  }
+  function renderModeEditor(state){
+    init();
+    if(!initialized)return;
+    if(!state||typeof state!=='object')state={};
+    hostState=state;
+    var schema=Array.isArray(state.modeSchema)?state.modeSchema:[];
+    if(!state.modeConfig||typeof state.modeConfig!=='object')state.modeConfig={};
+    var config=state.modeConfig;
+    if(!schema.length){showUnavailable();return;}
+    var key;
+    try{key=JSON.stringify(schema);}catch(err){key='schema-'+schema.length+'-'+Date.now();}
+    if(key!==schemaKey){
+      schemaKey=key;
+      buildEditor(schema,config);
+    }
+    if(!items.length){showUnavailable();return;}
+    items.forEach(function(item){syncItem(item,getByPath(config,item.path));});
+    els.tools.hidden=false;
+    els.count.hidden=false;
+    els.unavailable.hidden=true;
+    applyFilter();
+  }
+
+  function dismissToast(){
+    if(toastTimer){clearTimeout(toastTimer);toastTimer=0;}
+    if(els&&els.toast)els.toast.hidden=true;
+  }
+  function engineToast(detail,bad){
+    init();
+    if(!initialized||!els||!els.toast)return;
+    dismissToast();
+    els.toastText.textContent=detail==null?'':String(detail);
+    els.toast.classList.toggle('bad',!!bad);
+    els.toast.hidden=false;
+    els.toastText.scrollTop=0;
+    if(!bad)toastTimer=setTimeout(dismissToast,5000);
+  }
+
+  window.__renderModeEditor=renderModeEditor;
+  window.__modeEditorToast=engineToast;
+})();
+
+/* ==========================================================================
+   ENGINE EDITOR: HOST SHIM START
+   Только для прототипа (заменяет мост WebView2). При переносе в ui/index.html
+   НЕ копировать: там уже есть свой window.__host и state. Достаточно в ветке
+   type==='state' после Object.assign(state,m) вызвать __renderModeEditor(state)
+   (ветка type==='toast' там уже обрабатывается).
+   ========================================================================== */
+if(typeof window.__host!=='function'){
+  window.__host=function(message){
+    if(!message||typeof message!=='object')return;
+    if(message.type==='state'){
+      var target=(window.state&&typeof window.state==='object')?window.state:(window.state={});
+      if('modeSchema' in message)target.modeSchema=message.modeSchema;
+      if('modeConfig' in message)target.modeConfig=message.modeConfig;
+      window.__renderModeEditor(target);
+    }else if(message.type==='toast'){
+      window.__modeEditorToast(message.detail,!!message.bad);
+    }
+  };
+}
+/* ==========================================================================
+   ENGINE EDITOR: HOST SHIM END
+   ========================================================================== */
+
+/* ==========================================================================
+   DEMO ONLY — запуск с фикстурой и переключатель темы; в index.html не переносить.
+   ========================================================================== */
+window.state={modeSchema:DEMO_SCHEMA,modeConfig:DEMO_CONFIG};
+window.__renderModeEditor(window.state);
+(function(){
+  var buttons=Array.prototype.slice.call(document.querySelectorAll('.demo-themes button'));
+  buttons.forEach(function(btn){
+    btn.addEventListener('click',function(){
+      var theme=btn.dataset.theme;
+      document.body.classList.toggle('windows11',theme==='windows11');
+      document.body.classList.toggle('revera-glass',theme==='revera-glass');
+      buttons.forEach(function(b){b.setAttribute('aria-pressed',String(b===btn));});
+    });
+  });
+})();
+</script>
+</body>
+</html>
