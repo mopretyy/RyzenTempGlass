@@ -15,13 +15,16 @@ public sealed class ModeConfig
     const string GroupPower = "Мощность";
     const string GroupStartup = "Запуск";
 
-    public const int CurrentVersion = 2;
-    const int OldAutonomyStapmMw = 15000;
-    const int OldAutonomyFastMw = 18000;
-    const int OldAutonomySlowMw = 15000;
-    const int DefaultAutonomyStapmMw = 9000;
-    const int DefaultAutonomyFastMw = 10000;
-    const int DefaultAutonomySlowMw = 9000;
+    public const int CurrentVersion = 3;
+    const int V1AutonomyStapmMw = 15000;
+    const int V1AutonomyFastMw = 18000;
+    const int V1AutonomySlowMw = 15000;
+    const int V2AutonomyStapmMw = 9000;
+    const int V2AutonomyFastMw = 10000;
+    const int V2AutonomySlowMw = 9000;
+    const int DefaultAutonomyStapmMw = 8000;
+    const int DefaultAutonomyFastMw = 8500;
+    const int DefaultAutonomySlowMw = 8000;
 
     static readonly Regex TemperaturePathRegex = new(@"^modes\.([123])\.(TemperatureC|TctlTempC)$", RegexOptions.Compiled);
     static readonly FieldDef[] Fields = BuildFields();
@@ -403,22 +406,28 @@ public sealed class ModeConfig
         var version = AsInt(actual["version"]);
         if (version is >= CurrentVersion) return false;
 
-        if (actual["modes"] is JsonObject modes && modes["0"] is JsonObject mode0)
-        {
-            MigrateLimit(mode0, "StapmLimitMw", OldAutonomyStapmMw, DefaultAutonomyStapmMw);
-            MigrateLimit(mode0, "FastLimitMw", OldAutonomyFastMw, DefaultAutonomyFastMw);
-            MigrateLimit(mode0, "SlowLimitMw", OldAutonomySlowMw, DefaultAutonomySlowMw);
-        }
+        var fromVersion = version ?? 1;
+        if (fromVersion < 2)
+            MigrateAutonomyLimits(V1AutonomyStapmMw, V1AutonomyFastMw, V1AutonomySlowMw, V2AutonomyStapmMw, V2AutonomyFastMw, V2AutonomySlowMw);
+        if (fromVersion < 3)
+            MigrateAutonomyLimits(V2AutonomyStapmMw, V2AutonomyFastMw, V2AutonomySlowMw, DefaultAutonomyStapmMw, DefaultAutonomyFastMw, DefaultAutonomySlowMw);
 
         Json["version"] = CurrentVersion;
         return true;
     }
 
-    void MigrateLimit(JsonObject mode0, string name, int oldDefault, int newDefault)
+    void MigrateAutonomyLimits(int oldStapm, int oldFast, int oldSlow, int newStapm, int newFast, int newSlow)
     {
-        if (!mode0.TryGetPropertyValue(name, out var node)) return;
-        if (AsInt(node) != oldDefault) return;
-        SetPath("modes.0." + name, JsonValue.Create(newDefault));
+        MigrateLimit("StapmLimitMw", oldStapm, newStapm);
+        MigrateLimit("FastLimitMw", oldFast, newFast);
+        MigrateLimit("SlowLimitMw", oldSlow, newSlow);
+    }
+
+    void MigrateLimit(string name, int oldDefault, int newDefault)
+    {
+        var path = "modes.0." + name;
+        if (AsInt(GetValue(path)) != oldDefault) return;
+        SetPath(path, JsonValue.Create(newDefault));
     }
 
     void NormalizeSavedProfileKey()
