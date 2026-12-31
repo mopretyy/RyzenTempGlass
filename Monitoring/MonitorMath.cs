@@ -26,7 +26,7 @@ internal static class MonitorMath
     public static double? MilliwattsToWatts(double? milliwatts)
     {
         if (milliwatts is not double value) return null;
-        if (double.IsNaN(value) || double.IsInfinity(value)) return null;
+        if (double.IsNaN(value) || double.IsInfinity(value) || value < 0) return null;
         return value / 1000.0;
     }
 
@@ -48,7 +48,13 @@ internal static class MonitorMath
     public static BatterySnapshot BuildBattery(BatterySample? sample, int? fallbackPercent = null)
     {
         if (sample is not BatterySample s || !s.Present)
-            return new BatterySnapshot { State = BatteryStates.Unknown, Percent = fallbackPercent };
+        {
+            return new BatterySnapshot
+            {
+                State = BatteryStates.Unknown,
+                Percent = fallbackPercent.HasValue ? Math.Clamp(fallbackPercent.Value, 0, 100) : null
+            };
+        }
 
         string state = BatteryState(s);
         double? remainingWh = s.RemainingCapacityMwh.HasValue ? s.RemainingCapacityMwh.Value / 1000.0 : null;
@@ -61,7 +67,8 @@ internal static class MonitorMath
             if (!double.IsNaN(raw) && !double.IsInfinity(raw))
                 percent = (int)Math.Clamp(Math.Round(raw, MidpointRounding.AwayFromZero), 0, 100);
         }
-        percent ??= fallbackPercent;
+        if (percent == null && fallbackPercent.HasValue)
+            percent = Math.Clamp(fallbackPercent.Value, 0, 100);
 
         double? dischargeW = state == BatteryStates.Discharging ? MilliwattsToWatts(s.DischargeRateMw) : null;
         int? minutesLeft = MinutesLeft(remainingWh, dischargeW, state == BatteryStates.Discharging);
@@ -179,7 +186,8 @@ internal static class MonitorMath
 
     public static double? GpuPercentForPid(IReadOnlyDictionary<int, double>? totals, int pid)
     {
-        if (totals != null && totals.TryGetValue(pid, out double value)) return Round1(value);
+        if (totals != null && totals.TryGetValue(pid, out double value) && !double.IsNaN(value) && !double.IsInfinity(value))
+            return Round1(value);
         return 0.0;
     }
 

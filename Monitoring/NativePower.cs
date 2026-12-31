@@ -66,10 +66,10 @@ internal static class NativePower
         try
         {
             if (!GetSystemPowerStatus(out SystemPowerStatus status)) return null;
+            if (status.BatteryPercent == 255 || (status.BatteryFlag & 128) != 0) return null;
             bool onAc = status.AcLineStatus == 1;
-            bool charging = (status.BatteryFlag & 8) != 0 || (onAc && status.BatteryPercent != 255 && status.BatteryPercent < 100);
-            bool discharging = !onAc && status.BatteryPercent != 255;
-            if (status.BatteryPercent == 255) return null;
+            bool charging = (status.BatteryFlag & 8) != 0 || (onAc && status.BatteryPercent < 100);
+            bool discharging = !onAc;
             return new BatterySample(
                 Present: true,
                 OnAc: onAc,
@@ -94,6 +94,20 @@ internal static class NativePower
             if (!GetSystemPowerStatus(out SystemPowerStatus status)) return null;
             if (status.BatteryPercent == 255) return null;
             return Math.Clamp((int)status.BatteryPercent, 0, 100);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static bool? ReadOnAc()
+    {
+        try
+        {
+            if (!GetSystemPowerStatus(out SystemPowerStatus status)) return null;
+            if (status.AcLineStatus == 255) return null;
+            return status.AcLineStatus == 1;
         }
         catch
         {

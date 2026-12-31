@@ -83,8 +83,8 @@ public sealed class MonitorSnapshot
                 {
                     ["pid"] = p.Pid,
                     ["name"] = p.Name ?? "",
-                    ["cpuPercent"] = p.CpuPercent,
-                    ["gpuPercent"] = p.GpuPercent,
+                    ["cpuPercent"] = Number(p.CpuPercent),
+                    ["gpuPercent"] = Number(p.GpuPercent),
                     ["memoryMb"] = p.MemoryMb
                 });
             }

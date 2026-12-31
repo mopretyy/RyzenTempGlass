@@ -1248,4 +1248,70 @@ public class MonitoringTests
         Assert.True(typeof(MonitorSnapshot).IsSealed);
         Assert.Equal(typeof(JsonNode), typeof(MonitorSnapshot).GetMethod("ToJson", Type.EmptyTypes)!.ReturnType);
     }
+
+    [Fact]
+    public void MonitorSnapshot_ToJson_NonFiniteProcessValuesBecomeNullInsteadOfThrowing()
+    {
+        var snapshot = new MonitorSnapshot
+        {
+            Processes = new[]
+            {
+                new ProcessSample { Pid = 10, Name = "bad", CpuPercent = double.NaN, GpuPercent = double.PositiveInfinity, MemoryMb = 64 },
+                new ProcessSample { Pid = 11, Name = "ok", CpuPercent = 1.5, GpuPercent = 2.5, MemoryMb = 32 }
+            }
+        };
+
+        string json = snapshot.ToJson().ToJsonString();
+        var processes = snapshot.ToJson()["processes"]!.AsArray();
+
+        Assert.Null(processes[0]!["cpuPercent"]);
+        Assert.Null(processes[0]!["gpuPercent"]);
+        Assert.Equal(64, processes[0]!["memoryMb"]!.GetValue<int>());
+        Assert.Equal(1.5, processes[1]!["cpuPercent"]!.GetValue<double>());
+        Assert.Equal(2.5, processes[1]!["gpuPercent"]!.GetValue<double>());
+        Assert.Contains("\"cpuPercent\":null", json);
+        Assert.Contains("\"gpuPercent\":null", json);
+    }
+
+    [Fact]
+    public void BuildBattery_ClampsOutOfRangeFallbackPercent()
+    {
+        var sample = new BatterySample(true, false, false, true, 9000, null, null, null, null);
+
+        Assert.Equal(100, MonitorMath.BuildBattery(sample, fallbackPercent: 150).Percent);
+        Assert.Equal(0, MonitorMath.BuildBattery(sample, fallbackPercent: -5).Percent);
+        Assert.Equal(100, MonitorMath.BuildBattery(null, fallbackPercent: 999).Percent);
+    }
+
+    [Fact]
+    public void GpuPercentForPid_NonFiniteValueReturnsZero()
+    {
+        Assert.Equal(0.0, MonitorMath.GpuPercentForPid(new Dictionary<int, double> { [123] = double.NaN }, 123));
+        Assert.Equal(0.0, MonitorMath.GpuPercentForPid(new Dictionary<int, double> { [123] = double.PositiveInfinity }, 123));
+        Assert.Equal(0.0, MonitorMath.GpuPercentForPid(new Dictionary<int, double> { [123] = double.NegativeInfinity }, 123));
+    }
+
+    [Fact]
+    public void MilliwattsToWatts_RejectsNegativeAndNonFiniteValues()
+    {
+        Assert.Null(MonitorMath.MilliwattsToWatts(-100));
+        Assert.Null(MonitorMath.MilliwattsToWatts(double.NaN));
+        Assert.Null(MonitorMath.MilliwattsToWatts(double.PositiveInfinity));
+        Assert.Equal(8.4, MonitorMath.MilliwattsToWatts(8400));
+    }
+
+    [Fact]
+    public void BuildWatts_NegativeRatesAreTreatedAsMissing()
+    {
+        var discharging = new BatterySample(true, false, false, true, -8400, null, 12300, 40000, null);
+        var w = MonitorMath.BuildWatts(discharging, 3600);
+        Assert.Null(w.Battery);
+        Assert.Equal(3.6, w.Apu);
+        Assert.Equal(3.6, w.Total);
+
+        var charging = new BatterySample(true, true, true, false, null, -20000, 12300, 40000, null);
+        var c = MonitorMath.BuildWatts(charging, 3600);
+        Assert.Null(c.Charge);
+        Assert.Equal(3.6, c.Total);
+    }
 }

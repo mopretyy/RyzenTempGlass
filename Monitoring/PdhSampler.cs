@@ -160,11 +160,19 @@ internal sealed class PdhSampler : IDisposable
         {
             uint size = 0;
             uint itemCount = 0;
-            uint status = PdhGetFormattedCounterArrayW(counter, PdhFmtDouble, ref size, out itemCount, buffer);
-            if (status != PdhMoreData || size == 0 || itemCount == 0) return Array.Empty<(string, double)>();
-            buffer = Marshal.AllocHGlobal((int)size);
-            status = PdhGetFormattedCounterArrayW(counter, PdhFmtDouble, ref size, out itemCount, buffer);
-            if (status != 0 || itemCount == 0) return Array.Empty<(string, double)>();
+            uint status = PdhGetFormattedCounterArrayW(counter, PdhFmtDouble, ref size, out itemCount, IntPtr.Zero);
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                if (status != PdhMoreData || size == 0 || itemCount == 0) return Array.Empty<(string, double)>();
+                buffer = Marshal.AllocHGlobal((int)size);
+                uint allocatedSize = size;
+                status = PdhGetFormattedCounterArrayW(counter, PdhFmtDouble, ref allocatedSize, out itemCount, buffer);
+                if (status != PdhMoreData) break;
+                Marshal.FreeHGlobal(buffer);
+                buffer = IntPtr.Zero;
+                size = allocatedSize;
+            }
+            if (status != 0 || itemCount == 0 || buffer == IntPtr.Zero) return Array.Empty<(string, double)>();
 
             int stride = Marshal.SizeOf<PdhFmtCounterValueItem>();
             var list = new List<(string, double)>((int)itemCount);

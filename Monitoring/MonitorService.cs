@@ -39,6 +39,8 @@ public sealed class MonitorService : IDisposable
             };
             _cts = cts;
             _thread = thread;
+            _hasSystemTimes = false;
+            _prevProcessTicks = new Dictionary<int, (ulong Ticks, DateTime Time)>();
             thread.Start();
         }
     }
@@ -51,8 +53,6 @@ public sealed class MonitorService : IDisposable
         {
             thread = _thread;
             cts = _cts;
-            _thread = null;
-            _cts = null;
         }
         if (thread == null) return;
         try
@@ -66,20 +66,25 @@ public sealed class MonitorService : IDisposable
         {
             try
             {
-                thread.Join(SampleIntervalMs * 3);
+                thread.Join(SampleIntervalMs * 3 + 500);
             }
             catch
             {
             }
         }
-        if (!thread.IsAlive)
+        lock (_gate)
         {
-            try
+            if (ReferenceEquals(_thread, thread) && !thread.IsAlive)
             {
-                cts?.Dispose();
-            }
-            catch
-            {
+                _thread = null;
+                _cts = null;
+                try
+                {
+                    cts?.Dispose();
+                }
+                catch
+                {
+                }
             }
         }
     }
@@ -124,7 +129,7 @@ public sealed class MonitorService : IDisposable
         MemorySnapshot memory = NativePower.ReadMemory();
         IReadOnlyList<ProcessSample> processes = ReadProcesses(now, gpuByPid);
 
-        bool onAc = battery is BatterySample b && b.OnAc;
+        bool onAc = battery is BatterySample b ? b.OnAc : (NativePower.ReadOnAc() ?? false);
         _snapshot = new MonitorSnapshot
         {
             OnAc = onAc,
