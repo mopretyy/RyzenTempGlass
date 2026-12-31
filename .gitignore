@@ -3,5 +3,6 @@ bin/
 obj/
 dist/
 *.exe
+!Engine/binaries/*.exe
 *.user
 .vs/
