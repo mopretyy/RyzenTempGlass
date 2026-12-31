@@ -87,11 +87,12 @@ public sealed class MonitorService : IDisposable
     void SampleLoop(CancellationToken token)
     {
         using var pdh = new PdhSampler();
+        using var batteryDevice = new BatteryDevice();
         while (!_disposed && !token.IsCancellationRequested)
         {
             try
             {
-                Sample(pdh);
+                Sample(pdh, batteryDevice);
             }
             catch
             {
@@ -108,11 +109,11 @@ public sealed class MonitorService : IDisposable
         }
     }
 
-    void Sample(PdhSampler pdh)
+    void Sample(PdhSampler pdh, BatteryDevice batteryDevice)
     {
         DateTime now = DateTime.UtcNow;
 
-        BatterySample? battery = NativePower.ReadBattery();
+        BatterySample? battery = NativePower.ReadBattery(batteryDevice);
         int? fallbackPercent = NativePower.ReadBatteryPercent();
         pdh.Collect();
         double? apuMilliwatts = pdh.ReadApuMilliwatts();

@@ -5,6 +5,22 @@ namespace RyzenTempGlass.Monitoring;
 
 internal static class NativePower
 {
+    public static BatterySample? ReadBattery(BatteryDevice? device)
+    {
+        if (device != null)
+        {
+            try
+            {
+                BatterySample? sample = device.Read();
+                if (sample is BatterySample s && s.Present) return s;
+            }
+            catch
+            {
+            }
+        }
+        return ReadBattery();
+    }
+
     public static BatterySample? ReadBattery()
     {
         try
