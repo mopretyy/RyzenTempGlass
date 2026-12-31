@@ -1106,6 +1106,41 @@ public class EngineTests
     }
 
     [Fact]
+    public void AppSettings_ScriptExistsUsesEmbeddedEngineBinaries()
+    {
+        var settings = new AppSettings { RyzenAdjPath = Path.Combine(Path.GetTempPath(), "missing-" + Guid.NewGuid().ToString("N")) };
+        Assert.True(settings.ScriptExists());
+    }
+
+    [Fact]
+    public async Task Autonomy_ModeConfigChangesApplyOnNextRun()
+    {
+        var (services, paths, fs) = TestEngine.Create("autonomy-config");
+        var power = new RecordingPowerCfg(services.Power);
+        var chrome = new RecordingChromeSpeech();
+        var lenovo = new FakeLenovo { Mode = 2 };
+        var hwinfo = new FakeHwinfo { IniPath = @"C:\HWiNFO64.INI" };
+        services = TestEngine.With(Quiet(services), power: power, chromeSpeech: chrome, lenovo: lenovo, hwinfo: hwinfo);
+        using var controller = TestEngine.CreateController(services, paths);
+
+        controller.SetModeConfigValue("modes.0.CpuMaxPercentDc", 40);
+        controller.SetModeConfigValue("modes.0.LenovoQuietEnabled", false);
+        controller.SetModeConfigValue("modes.0.ChromeSpeechEnabled", false);
+        controller.SetModeConfigValue("modes.0.HwinfoSensorIntervalMs", 12000);
+
+        var result = await controller.ApplyProfileAsync("0");
+
+        Assert.True(result.Success);
+        var state = EngineState.Load(fs, paths.StatePath);
+        Assert.NotNull(state);
+        Assert.Contains((false, state!.BatteryPlan!, "SUB_PROCESSOR", "PROCTHROTTLEMAX", 40), power.Values);
+        Assert.Equal(0, chrome.Calls);
+        Assert.Equal(2, lenovo.Mode);
+        Assert.Contains(("SensorInterval", "12000"), hwinfo.Writes);
+        Assert.Contains("CPU maximum 40%", LogText(paths, fs));
+    }
+
+    [Fact]
     public async Task Controller_ModeConfigApiUpdatesAndAppliesNextTime()
     {
         var (services, paths, fs) = TestEngine.Create("controller-config");

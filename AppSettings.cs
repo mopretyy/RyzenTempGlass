@@ -119,7 +119,12 @@ public sealed class AppSettings
 
     public string GetMenuScriptPath() => Path.Combine(ResolvePaths().ClassicRoot, "Ryzen Temp Menu.ps1");
 
-    public bool ScriptExists() => File.Exists(GetMenuScriptPath());
+    public bool ScriptExists()
+    {
+        using var stream = typeof(Engine.BinaryProvisioner).Assembly.GetManifestResourceStream(
+            Engine.BinaryProvisioner.ResourcePrefix + "ryzenadj.exe");
+        return stream != null;
+    }
 
     static Rectangle PrimaryArea => Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080);
 

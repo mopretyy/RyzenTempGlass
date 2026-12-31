@@ -78,6 +78,7 @@ sealed class TrayApplicationContext : ApplicationContext
     readonly RegisteredWaitHandle _activateWait;
     readonly SynchronizationContext _uiContext;
     readonly bool _startupHooks;
+    bool _lastOnAc;
     bool _exiting;
 
     public TrayApplicationContext(EventWaitHandle activateEvent, string? captureOutput = null, bool preview = false, string? previewOutput = null)
@@ -97,6 +98,7 @@ sealed class TrayApplicationContext : ApplicationContext
         _startupHooks = captureOutput == null && !preview;
         if (_startupHooks)
         {
+            _lastOnAc = SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Online;
             _controller.InitializeEngine();
             _controller.RestoreActiveProfile();
             _ = Task.Run(async () => await _controller.ApplyStartupProfileIfNeededAsync());
@@ -160,8 +162,10 @@ sealed class TrayApplicationContext : ApplicationContext
     void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
     {
         if (_exiting || !_startupHooks) return;
-        if (e.Mode is not (PowerModes.StatusChange or PowerModes.Resume)) return;
-        if (SystemInformation.PowerStatus.PowerLineStatus != PowerLineStatus.Online) return;
+        var onAc = SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Online;
+        var enteredAc = onAc && !_lastOnAc;
+        _lastOnAc = onAc;
+        if (e.Mode != PowerModes.StatusChange || !enteredAc) return;
         _ = Task.Run(async () => await _controller.ApplyStartupProfileIfNeededAsync());
     }
 

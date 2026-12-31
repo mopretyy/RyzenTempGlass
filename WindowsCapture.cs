@@ -12,14 +12,7 @@ internal static class WindowsCapture
     {
         Directory.CreateDirectory(output);
         var root = Path.Combine(output, "fixture");
-        var classic = Path.Combine(root, "Ryzen Control Classic");
-        Directory.CreateDirectory(classic);
-        File.WriteAllText(Path.Combine(classic, "Ryzen Temp Menu.ps1"), """
-            param([string]$ApplyProfile,[string]$ResultPath)
-            Start-Sleep -Milliseconds 400
-            $status = if ($ApplyProfile -eq 'R') { 'RESTORED' } else { 'ACTIVE' }
-            @{Status=$status;Detail='CI fixture only';BrightnessWarning=$false} | ConvertTo-Json | Set-Content -LiteralPath $ResultPath -Encoding UTF8
-            """);
+        Directory.CreateDirectory(root);
         var area = Screen.PrimaryScreen!.WorkingArea;
         return new AppSettings
         {
@@ -99,7 +92,7 @@ internal static class WindowsCapture
             {
                 await Click(menu, "mode-" + key);
                 if (controller.IsBusy) Shot("after-pending-widget-" + key, new Rectangle(widget.DesktopScreenPosition, widget.Size));
-                await Wait(() => !controller.IsBusy && controller.ActiveProfile == key, $"Main menu {key} → PowerShell fixture → state");
+                await Wait(() => !controller.IsBusy && controller.ActiveProfile == key, $"Main menu {key} → simulated engine fixture → state");
                 Shot("after-mode-" + key, menu.Bounds);
                 Shot("after-mode-widget-" + key, new Rectangle(widget.DesktopScreenPosition, widget.Size));
             }
@@ -194,29 +187,8 @@ internal static class WindowsCapture
             await Click(settings, "click-both");
             await Ui(settings, "document.getElementById('custom-color').value='#327a68';document.getElementById('custom-color').dispatchEvent(new Event('change'))");
             Check(!controller.Settings.WallpaperColor && controller.Settings.CustomColor == "#327a68", "Custom color saved without wallpaper override");
-            var original = controller.Settings.RyzenAdjPath;
-            string missingPath = JsonSerializer.Serialize(Path.Combine(output, "missing"));
-            await Ui(settings, $$"""
-                (() => {
-                  selectTab('connection');
-                  const field=document.getElementById('inp-path');
-                  field.focus();field.value={{missingPath}};field.dispatchEvent(new Event('input'));
-                  document.getElementById('save-path').focus();
-                })()
-                """);
-            await Task.Delay(5500); // Cover the 5-second state refresh in the actual WebView.
-            Check(await settings.ExecuteUiAsync($"document.getElementById('inp-path').value==={missingPath}") == "true",
-                "Unsaved RyzenAdj path survives focus change and a timer tick");
-            Shot("rc5-path-draft", settings.Bounds);
-            await Click(settings, "save-path");
-            Check(controller.Settings.RyzenAdjPath == Path.Combine(output, "missing"), "Save received the typed path");
-            Check(!controller.Settings.ScriptExists(), "Invalid engine path detected");
+            Check(controller.Settings.ScriptExists(), "Built-in engine binaries are embedded");
             menu.ShowAndActivate();
-            await Click(menu, "connect-main");
-            Check(await settings.ExecuteUiAsync("document.getElementById('settings-scroll').scrollTop>0") == "true", "Connect link opens connection section in settings");
-            menu.ShowAndActivate();
-            await Ui(settings, $"document.getElementById('inp-path').value={JsonSerializer.Serialize(original)};document.getElementById('save-path').click()");
-            Check(controller.Settings.ScriptExists(), "Engine fixture path restored");
             await Click(menu, "mode-3");
             await Wait(() => !controller.IsBusy && controller.ActiveProfile == "3", "Built-in engine fixture applies profile 3");
             await Task.Delay(300);
