@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -9,10 +10,15 @@ namespace RyzenTempGlass.Monitoring;
 public sealed class MonitorService : IDisposable
 {
     const int SampleIntervalMs = 1000;
+    const int CloseGraceMs = 600;
+    const int KillWaitMs = 2000;
 
     readonly object _gate = new();
+    readonly object _sampleGate = new();
     CancellationTokenSource? _cts;
     Thread? _thread;
+    PdhSampler? _pdh;
+    BatteryDevice? _batteryDevice;
     volatile MonitorSnapshot _snapshot = MonitorSnapshot.Empty;
     ulong _prevIdle;
     ulong _prevKernel;
@@ -39,8 +45,11 @@ public sealed class MonitorService : IDisposable
             };
             _cts = cts;
             _thread = thread;
-            _hasSystemTimes = false;
-            _prevProcessTicks = new Dictionary<int, (ulong Ticks, DateTime Time)>();
+            lock (_sampleGate)
+            {
+                _hasSystemTimes = false;
+                _prevProcessTicks = new Dictionary<int, (ulong Ticks, DateTime Time)>();
+            }
             thread.Start();
         }
     }
@@ -91,13 +100,15 @@ public sealed class MonitorService : IDisposable
 
     void SampleLoop(CancellationToken token)
     {
-        using var pdh = new PdhSampler();
-        using var batteryDevice = new BatteryDevice();
         while (!_disposed && !token.IsCancellationRequested)
         {
             try
             {
-                Sample(pdh, batteryDevice);
+                lock (_sampleGate)
+                {
+                    if (!_disposed && !token.IsCancellationRequested)
+                        SampleLocked();
+                }
             }
             catch
             {
@@ -110,6 +121,105 @@ public sealed class MonitorService : IDisposable
             catch (ObjectDisposedException)
             {
                 break;
+            }
+        }
+    }
+
+    void SampleLocked()
+    {
+        _pdh ??= new PdhSampler();
+        _batteryDevice ??= new BatteryDevice();
+        Sample(_pdh, _batteryDevice);
+    }
+
+    public void RefreshNow()
+    {
+        lock (_sampleGate)
+        {
+            if (_disposed) return;
+            try
+            {
+                SampleLocked();
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    public ProcessKillResult KillProcess(int pid)
+    {
+        if (pid <= 4)
+            return new ProcessKillResult(false, "Системный процесс защищён");
+        if (pid == Environment.ProcessId)
+            return new ProcessKillResult(false, "Нельзя завершить само приложение");
+
+        Process process;
+        try
+        {
+            process = Process.GetProcessById(pid);
+        }
+        catch (ArgumentException)
+        {
+            return new ProcessKillResult(true, "Процесс уже завершён");
+        }
+        catch (InvalidOperationException)
+        {
+            return new ProcessKillResult(true, "Процесс уже завершён");
+        }
+        catch (Exception ex)
+        {
+            return new ProcessKillResult(false, $"Не удалось завершить: {ex.Message}");
+        }
+
+        using (process)
+        {
+            try
+            {
+                if (process.HasExited)
+                {
+                    RefreshNow();
+                    return new ProcessKillResult(true, "Процесс уже завершён");
+                }
+
+                bool asked = false;
+                try
+                {
+                    asked = process.CloseMainWindow();
+                }
+                catch
+                {
+                }
+                if (asked && process.WaitForExit(CloseGraceMs))
+                {
+                    RefreshNow();
+                    return new ProcessKillResult(true, "Процесс завершён");
+                }
+                if (process.HasExited)
+                {
+                    RefreshNow();
+                    return new ProcessKillResult(true, "Процесс завершён");
+                }
+
+                process.Kill();
+                process.WaitForExit(KillWaitMs);
+                RefreshNow();
+                return new ProcessKillResult(true, "Процесс завершён");
+            }
+            catch (Win32Exception ex)
+            {
+                return new ProcessKillResult(false, ex.NativeErrorCode == 5
+                    ? "Не удалось завершить: доступ запрещён"
+                    : $"Не удалось завершить: {ex.Message}");
+            }
+            catch (InvalidOperationException)
+            {
+                RefreshNow();
+                return new ProcessKillResult(true, "Процесс уже завершён");
+            }
+            catch (Exception ex)
+            {
+                return new ProcessKillResult(false, $"Не удалось завершить: {ex.Message}");
             }
         }
     }
@@ -273,5 +383,12 @@ public sealed class MonitorService : IDisposable
             _disposed = true;
         }
         Stop();
+        lock (_sampleGate)
+        {
+            _pdh?.Dispose();
+            _pdh = null;
+            _batteryDevice?.Dispose();
+            _batteryDevice = null;
+        }
     }
 }

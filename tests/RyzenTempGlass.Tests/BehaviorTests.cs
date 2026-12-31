@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Linq;
 using Xunit;
 using RyzenTempGlass.Engine;
+using RyzenTempGlass.Monitoring;
 
 namespace RyzenTempGlass.Tests;
 
@@ -202,6 +203,96 @@ public class BehaviorTests
         Assert.Equal(2, keys.Count);
         Assert.StartsWith("Profile key=1;", keys[0]);
         Assert.StartsWith("Profile key=3;", keys[1]);
+    }
+
+    [Fact]
+    public async Task KillProcessAsync_TerminatesSpawnedProcessAndRefreshesMonitor()
+    {
+        using var process = StartSleeper();
+        var (services, paths, _) = TestEngine.Create("kill");
+        using var c = TestEngine.CreateController(services, paths);
+
+        ProcessKillResult result = await c.KillProcessAsync(process.Id);
+
+        Assert.True(result.Success);
+        Assert.Equal("Процесс завершён", result.Detail);
+        Assert.True(process.WaitForExit(2000));
+        Assert.NotNull(c.Monitor);
+        Assert.NotSame(MonitorSnapshot.Empty, c.Monitor!.Snapshot);
+        Assert.NotEmpty(c.Monitor.Snapshot.Processes);
+    }
+
+    [Fact]
+    public async Task KillProcessAsync_RejectsSelfSystemAndMissingPids()
+    {
+        var (services, paths, _) = TestEngine.Create("kill-guards");
+        using var c = TestEngine.CreateController(services, paths);
+
+        ProcessKillResult self = await c.KillProcessAsync(Environment.ProcessId);
+        Assert.False(self.Success);
+        Assert.Contains("само приложение", self.Detail);
+
+        ProcessKillResult system = await c.KillProcessAsync(4);
+        Assert.False(system.Success);
+        Assert.Contains("Системный процесс", system.Detail);
+
+        ProcessKillResult missing = await c.KillProcessAsync(FindMissingPid());
+        Assert.True(missing.Success);
+        Assert.Equal("Процесс уже завершён", missing.Detail);
+    }
+
+    [Fact]
+    public async Task KillProcessAsync_Preview_DoesNotTerminateProcess()
+    {
+        using var process = StartSleeper();
+        try
+        {
+            using var c = new RyzenController(new AppSettings(), previewOnly: true);
+
+            ProcessKillResult result = await c.KillProcessAsync(process.Id);
+
+            Assert.False(result.Success);
+            Assert.Contains("Просмотр", result.Detail);
+            await Task.Delay(150);
+            Assert.False(process.HasExited);
+        }
+        finally
+        {
+            if (!process.HasExited) process.Kill();
+        }
+    }
+
+    static Process StartSleeper()
+    {
+        string ping = Path.Combine(Environment.SystemDirectory, "ping.exe");
+        var info = new ProcessStartInfo(ping, "-n 60 127.0.0.1")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        return Process.Start(info)!;
+    }
+
+    static int FindMissingPid()
+    {
+        for (int pid = 50000; pid < 60000; pid++)
+        {
+            try
+            {
+                using var existing = Process.GetProcessById(pid);
+            }
+            catch (ArgumentException)
+            {
+                return pid;
+            }
+            catch (InvalidOperationException)
+            {
+                return pid;
+            }
+        }
+        throw new InvalidOperationException("Не найден свободный PID для теста.");
     }
 
     sealed class ScriptFixture : IDisposable

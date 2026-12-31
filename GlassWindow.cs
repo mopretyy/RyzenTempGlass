@@ -252,6 +252,10 @@ sealed class GlassWindow : Form
                             ? $"Не удалось сохранить параметр: {_controller.LastMessage}" : "Параметр сохранён", bad = failed });
                     }
                     break;
+                case "killProcess":
+                    var killPid = node?["pid"]?.GetValue<int>() ?? 0;
+                    _ = KillProcessFromUiAsync(killPid);
+                    break;
                 case "openSettings":
                     RequestedSection = node?["tab"]?.GetValue<string>();
                     // A new controller/modal dialog cannot be created re-entrantly
@@ -285,6 +289,21 @@ sealed class GlassWindow : Form
         {
             _ = SendAsync(new { type = "toast", detail = $"Не удалось сохранить изменение: {ex.Message}", bad = true });
         }
+    }
+
+    async Task KillProcessFromUiAsync(int pid)
+    {
+        ProcessKillResult result;
+        try
+        {
+            result = await _controller.KillProcessAsync(pid);
+        }
+        catch (Exception ex)
+        {
+            result = new ProcessKillResult(false, $"Не удалось завершить: {ex.Message}");
+        }
+        await SendAsync(new { type = "toast", detail = result.Detail, bad = !result.Success, source = "kill", pid });
+        PushStateToUi();
     }
 
     void OnProfileApplied(ApplyResult result)

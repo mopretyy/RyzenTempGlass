@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
 using System.Text.Json.Nodes;
@@ -1235,7 +1236,7 @@ public class MonitoringTests
             .Select(m => m.Name)
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToArray();
-        Assert.Equal(new[] { "Dispose", "Snapshot", "Start", "Stop", "ToJson" }, declaredPublic);
+        Assert.Equal(new[] { "Dispose", "KillProcess", "RefreshNow", "Snapshot", "Start", "Stop", "ToJson" }, declaredPublic);
 
         PropertyInfo snapshot = serviceType.GetProperty("Snapshot")!;
         Assert.Equal(typeof(MonitorSnapshot), snapshot.PropertyType);
@@ -1244,6 +1245,8 @@ public class MonitoringTests
         Assert.Equal(typeof(void), serviceType.GetMethod("Start", Type.EmptyTypes)!.ReturnType);
         Assert.Equal(typeof(void), serviceType.GetMethod("Stop", Type.EmptyTypes)!.ReturnType);
         Assert.Equal(typeof(void), serviceType.GetMethod("Dispose", Type.EmptyTypes)!.ReturnType);
+        Assert.Equal(typeof(void), serviceType.GetMethod("RefreshNow", Type.EmptyTypes)!.ReturnType);
+        Assert.Equal(typeof(ProcessKillResult), serviceType.GetMethod("KillProcess", new[] { typeof(int) })!.ReturnType);
 
         Assert.True(typeof(MonitorSnapshot).IsSealed);
         Assert.Equal(typeof(JsonNode), typeof(MonitorSnapshot).GetMethod("ToJson", Type.EmptyTypes)!.ReturnType);
@@ -1313,5 +1316,107 @@ public class MonitoringTests
         var c = MonitorMath.BuildWatts(charging, 3600);
         Assert.Null(c.Charge);
         Assert.Equal(3.6, c.Total);
+    }
+
+    [Fact]
+    public void MonitorService_RefreshNow_PopulatesSnapshotWithoutStart()
+    {
+        using var service = new MonitorService();
+        Assert.Same(MonitorSnapshot.Empty, service.Snapshot);
+
+        service.RefreshNow();
+
+        Assert.NotSame(MonitorSnapshot.Empty, service.Snapshot);
+        Assert.NotNull(service.Snapshot.Battery);
+        Assert.NotEmpty(service.Snapshot.Processes);
+        Assert.IsType<JsonArray>(service.ToJson()["processes"]);
+    }
+
+    [Fact]
+    public void MonitorService_RefreshNow_AfterDisposeIsNoOp()
+    {
+        var service = new MonitorService();
+        service.Dispose();
+
+        service.RefreshNow();
+
+        Assert.Same(MonitorSnapshot.Empty, service.Snapshot);
+    }
+
+    [Fact]
+    public void KillProcess_TerminatesSpawnedProcess_AndRefreshesSnapshot()
+    {
+        using var service = new MonitorService();
+        using var process = StartSleeper();
+        Assert.False(process.HasExited);
+
+        ProcessKillResult result = service.KillProcess(process.Id);
+
+        Assert.True(result.Success);
+        Assert.Equal("Процесс завершён", result.Detail);
+        Assert.True(process.WaitForExit(2000));
+        Assert.NotSame(MonitorSnapshot.Empty, service.Snapshot);
+        Assert.NotEmpty(service.Snapshot.Processes);
+    }
+
+    [Fact]
+    public void KillProcess_MissingPid_ReportsAlreadyExited()
+    {
+        using var service = new MonitorService();
+
+        ProcessKillResult result = service.KillProcess(FindMissingPid());
+
+        Assert.True(result.Success);
+        Assert.Equal("Процесс уже завершён", result.Detail);
+    }
+
+    [Fact]
+    public void KillProcess_ForbidsSelfAndSystemPids()
+    {
+        using var service = new MonitorService();
+
+        ProcessKillResult self = service.KillProcess(Environment.ProcessId);
+        Assert.False(self.Success);
+        Assert.Contains("само приложение", self.Detail);
+
+        foreach (int pid in new[] { -10, 0, 1, 2, 3, 4 })
+        {
+            ProcessKillResult result = service.KillProcess(pid);
+            Assert.False(result.Success);
+            Assert.Contains("Системный процесс", result.Detail);
+        }
+    }
+
+    static Process StartSleeper()
+    {
+        string ping = System.IO.Path.Combine(Environment.SystemDirectory, "ping.exe");
+        var info = new System.Diagnostics.ProcessStartInfo(ping, "-n 60 127.0.0.1")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        return Process.Start(info)!;
+    }
+
+    static int FindMissingPid()
+    {
+        for (int pid = 50000; pid < 60000; pid++)
+        {
+            try
+            {
+                using var existing = Process.GetProcessById(pid);
+            }
+            catch (ArgumentException)
+            {
+                return pid;
+            }
+            catch (InvalidOperationException)
+            {
+                return pid;
+            }
+        }
+        throw new InvalidOperationException("Не найден свободный PID для теста.");
     }
 }

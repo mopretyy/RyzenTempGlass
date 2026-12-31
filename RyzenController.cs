@@ -25,6 +25,8 @@ public sealed record ApplyResult(
     string? ActiveKey,
     bool BrightnessWarning);
 
+public sealed record ProcessKillResult(bool Success, string Detail);
+
 public sealed class RyzenController : IDisposable
 {
     public static readonly IReadOnlyList<ProfileDefinition> Profiles =
@@ -143,6 +145,16 @@ public sealed class RyzenController : IDisposable
             LastMessageIsError = true;
             NotifyStateChanged();
         }
+    }
+
+    public async Task<ProcessKillResult> KillProcessAsync(int pid)
+    {
+        if (PreviewOnly)
+            return new ProcessKillResult(false, "Просмотр интерфейса: завершение процессов отключено.");
+        var monitor = Monitor;
+        if (monitor == null)
+            return new ProcessKillResult(false, "Мониторинг недоступен.");
+        return await Task.Run(() => monitor.KillProcess(pid)).ConfigureAwait(false);
     }
 
     public static ProfileDefinition? FindProfile(string? key) =>

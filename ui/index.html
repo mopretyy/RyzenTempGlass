@@ -71,7 +71,7 @@ button,input,select{transition:background-color .12s}
 .procs-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:0 2px 3px}
 .procs-title{font-size:11px;font-weight:600;color:var(--muted)}
 .procs-mem{font-size:10px;color:var(--faint);font-variant-numeric:tabular-nums;white-space:nowrap}
-.proc-cols,.proc-row{display:grid;grid-template-columns:minmax(0,1fr) 50px 44px 62px;gap:8px;align-items:center}
+.proc-cols,.proc-row{display:grid;grid-template-columns:minmax(0,1fr) 50px 44px 62px 18px;gap:8px;align-items:center}
 .proc-cols{padding:0 2px 3px;font-size:9px;font-weight:600;letter-spacing:.06em;color:var(--faint);text-transform:uppercase}
 .proc-cols span:not(:first-child){text-align:right}
 .proc-row{min-height:25px;padding:3px 2px;border-top:.5px solid var(--line)}
@@ -84,6 +84,17 @@ button,input,select{transition:background-color .12s}
 .pbar.cpu i{background:var(--cpu)}
 .pbar.gpu i{background:var(--gpu)}
 .proc-empty{padding:13px 2px;font-size:11.5px;color:var(--muted);text-align:center}
+.proc-kill{width:18px;height:18px;padding:0;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.08);color:var(--muted);font-size:10px;line-height:1;text-align:center}
+.proc-row .proc-kill:hover:not(:disabled){background:rgba(255,99,99,.34);color:#fff}
+.proc-row .proc-kill:active:not(:disabled){background:rgba(255,99,99,.5)}
+.proc-confirm{grid-column:1/-1;display:flex;align-items:center;gap:6px;min-width:0}
+.proc-row.confirming>:not(.proc-confirm),.proc-row.killing>:not(.proc-confirm){display:none}
+.proc-confirm-text{flex:1;min-width:0;font-size:11.5px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.proc-row .proc-confirm button{flex:none;padding:2px 7px;border-radius:5px;font-size:10.5px;font-weight:600;line-height:1.25;background:rgba(255,255,255,.12);text-align:center}
+.proc-row .proc-yes{background:rgba(255,99,99,.34);color:#fff}
+.proc-row .proc-yes:hover:not(:disabled){background:rgba(255,99,99,.5)}
+.proc-row .proc-no:hover:not(:disabled){background:rgba(255,255,255,.22)}
+.proc-row.killing .proc-confirm-text{color:var(--muted)}
 
 /* Modes */
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -196,10 +207,10 @@ input[type=text],input[type=number],input[type=search]{color:var(--text);backgro
  .hero-batt{width:90px;padding-left:6px}
  .batt-time{font-size:10.5px;white-space:normal;max-width:88px}
  #m-watts{font-size:36px}
- .proc-cols,.proc-row{grid-template-columns:minmax(0,1fr) 44px 38px 54px;gap:6px}
+ .proc-cols,.proc-row{grid-template-columns:minmax(0,1fr) 44px 38px 54px 16px;gap:6px}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-@media(forced-colors:active){.group,.mode,.glass,.hero,.stat,.procs,.mgroup-body{border:1px solid CanvasText}.switch,.btn,.segments button{border:1px solid ButtonText}.mode.on{outline:2px solid Highlight}}
+@media(forced-colors:active){.group,.mode,.glass,.hero,.stat,.procs,.mgroup-body{border:1px solid CanvasText}.switch,.btn,.segments button,.proc-kill,.proc-confirm button{border:1px solid ButtonText}.mode.on{outline:2px solid Highlight}}
 
 /* Optional Windows 11 theme. All legacy selectors/tokens above stay unchanged. */
 body.windows11{--text:#f5f5f7;--muted:#b9b8c3;--line:#3d3a44;--surface:#302e37;--accent:#c2b8de;letter-spacing:0}
@@ -239,6 +250,9 @@ body.windows11{--text:#f5f5f7;--muted:#b9b8c3;--line:#3d3a44;--surface:#302e37;-
 .windows11 .ring-wrap.charge .ring-fg{stroke:#9fe3b8}
 .windows11 .spark-line{stroke:var(--accent)}
 .windows11 .proc-row{border-color:#47434f}
+.windows11 .proc-kill{border-radius:4px;background:#414047}
+.windows11 .proc-confirm button{border-radius:4px;background:#45414f}
+.windows11 .proc-row .proc-yes{background:#5c3f45}
 .windows11 .stat.apu .meter i{background:var(--apu)}
 .windows11 .stat.cpu .meter i{background:var(--cpu)}
 .windows11 .stat.gpu .meter i{background:var(--gpu)}
@@ -287,6 +301,8 @@ body.windows11{--text:#f5f5f7;--muted:#b9b8c3;--line:#3d3a44;--surface:#302e37;-
 .revera-glass .mode.on{background:linear-gradient(180deg,rgba(255,255,255,.19),rgba(232,238,255,.10));box-shadow:inset 0 1px 0 rgba(255,255,255,.46),inset 0 -1px 0 rgba(255,255,255,.16)}
 .revera-glass .mode.on .circle{background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(235,240,255,.14));color:#fff;box-shadow:inset 0 1px 1px rgba(255,255,255,.62),0 2px 8px rgba(0,0,0,.22)}
 .revera-glass .mode.on strong{color:#fff}
+.revera-glass .proc-kill{background:rgba(255,255,255,.1);box-shadow:inset 0 1px 0 rgba(255,255,255,.22)}
+.revera-glass .proc-row .proc-yes{background:rgba(255,120,120,.34);box-shadow:inset 0 1px 0 rgba(255,255,255,.24)}
 .revera-glass .style-options{background:rgba(20,20,28,.88);border-color:rgba(255,255,255,.22);backdrop-filter:blur(28px) saturate(175%)}
 </style>
 </head>
@@ -574,16 +590,46 @@ function renderSpark(){
  line.setAttribute('d',d);
  area.setAttribute('d',`${d} L${x(pts.length-1).toFixed(1)} ${H} L${x(0).toFixed(1)} ${H} Z`);
 }
+const PROC_ROW_HTML='<div class="proc-row"><span class="proc-name"></span><div class="proc-cell"><span class="proc-val proc-cpu">—</span><div class="pbar cpu"><i></i></div></div><div class="proc-cell"><span class="proc-val proc-gpu">—</span><div class="pbar gpu"><i></i></div></div><span class="proc-mem"></span><button type="button" class="proc-kill" title="Завершить процесс" aria-label="Завершить процесс">✕</button><div class="proc-confirm" hidden><span class="proc-confirm-text"></span><button type="button" class="proc-yes">Да</button><button type="button" class="proc-no">Отмена</button></div></div>';
+let procConfirmPid=null,procKillPid=null;
+function currentMonitor(){return state.monitor&&typeof state.monitor==='object'?state.monitor:null}
+function refreshProcRows(){renderProcesses(currentMonitor())}
+function syncProcRow(row,p){
+ const confirmEl=row.querySelector('.proc-confirm');if(!confirmEl)return;
+ const textEl=confirmEl.querySelector('.proc-confirm-text'),yes=confirmEl.querySelector('.proc-yes'),no=confirmEl.querySelector('.proc-no');
+ if(procKillPid!=null&&p?.pid===procKillPid){
+  row.classList.add('killing');row.classList.remove('confirming');confirmEl.hidden=false;
+  textEl.textContent='Завершаю…';yes.hidden=true;no.hidden=true;
+ }else if(procConfirmPid!=null&&p?.pid===procConfirmPid){
+  row.classList.add('confirming');row.classList.remove('killing');confirmEl.hidden=false;
+  textEl.textContent='Завершить '+String(p?.name??'процесс')+'?';yes.hidden=false;no.hidden=false;
+ }else{
+  row.classList.remove('confirming','killing');confirmEl.hidden=true;yes.hidden=false;no.hidden=false;
+ }
+}
+function bindProcRow(row,p){
+ const pid=p?.pid;
+ if(pid!=null)row.dataset.pid=String(pid);
+ const killBtn=row.querySelector('.proc-kill'),confirmEl=row.querySelector('.proc-confirm');
+ killBtn.disabled=state.previewOnly;
+ killBtn.onclick=()=>{if(state.previewOnly||pid==null)return;procConfirmPid=pid;procKillPid=null;refreshProcRows()};
+ confirmEl.querySelector('.proc-yes').onclick=()=>{if(pid==null)return;procConfirmPid=null;procKillPid=pid;send({cmd:'killProcess',pid});refreshProcRows()};
+ confirmEl.querySelector('.proc-no').onclick=()=>{procConfirmPid=null;refreshProcRows()};
+}
 function renderProcesses(m){
  const box=$('proc-list'),mem=m?.memory;
  $('m-mem').textContent=mem&&num(mem.usedGb)!=null&&num(mem.totalGb)!=null?`ОЗУ ${fmtNum(mem.usedGb)} / ${fmtNum(mem.totalGb)} ГБ`:'';
- if(!m){if(lastProcSig!=='empty'){lastProcSig='empty';box.innerHTML='<div class="proc-empty">Мониторинг запускается…</div>'}return}
+ if(!m){procConfirmPid=null;procKillPid=null;if(lastProcSig!=='empty'){lastProcSig='empty';box.innerHTML='<div class="proc-empty">Мониторинг запускается…</div>'}return}
  const top=(Array.isArray(m.processes)?m.processes:[]).slice(0,5);
- if(!top.length){if(lastProcSig!=='none'){lastProcSig='none';box.innerHTML='<div class="proc-empty">Нет данных о процессах</div>'}return}
+ if(!top.length){procConfirmPid=null;procKillPid=null;if(lastProcSig!=='none'){lastProcSig='none';box.innerHTML='<div class="proc-empty">Нет данных о процессах</div>'}return}
+ const inTop=pid=>pid!=null&&top.some(p=>p?.pid===pid);
+ if(procConfirmPid!=null&&!inTop(procConfirmPid))procConfirmPid=null;
+ if(procKillPid!=null&&!inTop(procKillPid))procKillPid=null;
  const sig=top.map(p=>`${p?.pid??''}:${p?.name??''}`).join('|');
  if(sig!==lastProcSig){
   lastProcSig=sig;
-  box.innerHTML=top.map(()=>'<div class="proc-row"><span class="proc-name"></span><div class="proc-cell"><span class="proc-val proc-cpu">—</span><div class="pbar cpu"><i></i></div></div><div class="proc-cell"><span class="proc-val proc-gpu">—</span><div class="pbar gpu"><i></i></div></div><span class="proc-mem"></span></div>').join('');
+  box.innerHTML=top.map(()=>PROC_ROW_HTML).join('');
+  top.forEach((p,i)=>{const row=box.children[i];if(row)bindProcRow(row,p)});
  }
  top.forEach((p,i)=>{
   const row=box.children[i];if(!row)return;
@@ -594,6 +640,7 @@ function renderProcesses(m){
   cpuEl.textContent=c==null?'—':fmtNum(c)+'%';cpuEl.nextElementSibling.firstElementChild.style.width=barPct(c);
   gpuEl.textContent=g==null?'—':fmtNum(g)+'%';gpuEl.nextElementSibling.firstElementChild.style.width=barPct(g);
   row.querySelector('.proc-mem').textContent=mb==null?'—':mb>=1024?fmtNum(mb/1024)+' ГБ':nf0.format(mb)+' МБ';
+  syncProcRow(row,p);
  });
 }
 function renderMonitor(){
@@ -959,10 +1006,13 @@ window.__host=m=>{
   Object.assign(state,m);render();if(m.page||m.view)navigate(m.page||m.view,false);
  }
 
- else if(m.type==='toast')toast(m.detail,m.bad,m.source);
+ else if(m.type==='toast'){
+  if(m.source==='kill'){procConfirmPid=null;if(m.bad)procKillPid=null;refreshProcRows()}
+  toast(m.detail,m.bad,m.source);
+ }
 };
 window.addEventListener('keydown',e=>{
- if(e.key==='Escape'){e.preventDefault();if(!$('style-options').hidden){closeStyles(true);return}if(!$('toast').hidden){dismissToast();return}send({cmd:'closeToTray'});return}
+ if(e.key==='Escape'){e.preventDefault();if(!$('style-options').hidden){closeStyles(true);return}if(procConfirmPid!=null){procConfirmPid=null;refreshProcRows();return}if(!$('toast').hidden){dismissToast();return}send({cmd:'closeToTray'});return}
  if(currentPage!=='home'||e.defaultPrevented||e.isComposing||document.activeElement?.isContentEditable||/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)||e.ctrlKey||e.altKey||e.metaKey||e.repeat)return;
  if(['0','1','2','3'].includes(e.key))apply(e.key);else if(['r','R','к','К'].includes(e.key))apply('R');
 });
