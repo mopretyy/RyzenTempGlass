@@ -24,7 +24,7 @@ sealed class TrayManager : IDisposable
         _openWindow = openWindow;
         _exitApp = exitApp;
 
-        _appIcon = IconHelper.LoadAppIcon(_controller.Settings.ResolvePaths().ClassicRoot, SystemInformation.SmallIconSize);
+        _appIcon = IconHelper.LoadAppIcon(null, SystemInformation.SmallIconSize);
         _popup = new TrayGlassPopup(controller, openWindow, exitApp);
 
         _notifyIcon = new NotifyIcon

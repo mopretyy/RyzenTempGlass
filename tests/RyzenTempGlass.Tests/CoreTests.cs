@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Threading.Tasks;
 using Xunit;
+using RyzenTempGlass.Engine;
 
 namespace RyzenTempGlass.Tests;
 
@@ -98,14 +99,15 @@ public class CoreTests
     }
 
     [Fact]
-    public async Task ApplyProfileAsync_ReturnsClearErrorWhenScriptMissing()
+    public async Task ApplyProfileAsync_ReturnsClearErrorWhenEngineUnavailable()
     {
-        var missingDir = Path.Combine(Path.GetTempPath(), $"missing-ryzen-{Guid.NewGuid():N}");
-        var controller = new RyzenController(new AppSettings { RyzenAdjPath = missingDir });
+        var (services, paths, _) = TestEngine.Create("unavailable");
+        services = TestEngine.With(services, ryzenAdj: new FakeRyzenAdj(services.RyzenAdj, available: false));
+        using var controller = TestEngine.CreateController(services, paths);
 
         var res = await controller.ApplyProfileAsync("1");
         Assert.False(res.Success);
         Assert.Equal("ERROR", res.Status);
-        Assert.Contains("Не найден скрипт", res.Detail);
+        Assert.Contains("ryzenadj", res.Detail, StringComparison.OrdinalIgnoreCase);
     }
 }

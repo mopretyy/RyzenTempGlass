@@ -2,13 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
-using System.IO;
 using System.Linq;
-using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using RyzenTempGlass.Engine;
+using RyzenTempGlass.Monitoring;
 
 namespace RyzenTempGlass;
 
@@ -25,7 +25,7 @@ public sealed record ApplyResult(
     string? ActiveKey,
     bool BrightnessWarning);
 
-public sealed class RyzenController
+public sealed class RyzenController : IDisposable
 {
     public static readonly IReadOnlyList<ProfileDefinition> Profiles =
     [
@@ -35,11 +35,12 @@ public sealed class RyzenController
         new("3", "Мощность", "Для игр", Color.FromArgb(255, 189, 133))
     ];
 
-    static readonly string PowerShellExe = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.System),
-        @"WindowsPowerShell\v1.0\powershell.exe");
-
     readonly TimeSpan _scriptTimeout;
+    readonly EnginePaths _enginePaths;
+    readonly EngineServices? _engineServices;
+    readonly ModeConfig _previewModes = ModeConfig.CreateDefault();
+    readonly object _engineGate = new();
+    ProfileEngine? _engine;
 
     readonly SynchronizationContext? _uiContext;
     readonly object _applyGate = new();
@@ -54,17 +55,94 @@ public sealed class RyzenController
     public bool LastMessageIsError { get; private set; }
     public bool PreviewOnly { get; }
     public long? LastApplyMilliseconds { get; private set; }
+    public MonitorService? Monitor { get; }
+
+    public JsonNode? MonitorJson => Monitor?.ToJson();
+
+    public JsonNode? ModeConfigJson => (PreviewOnly ? _previewModes : EnsureEngine().Modes).ToJson();
+
+    public JsonArray? ModeSchemaJson => (PreviewOnly ? _previewModes : EnsureEngine().Modes).BuildSchema();
 
     public event Action? StateChanged;
     public event Action<ApplyResult>? ProfileApplied;
     public event Action? SettingsChanged;
 
-    public RyzenController(AppSettings settings, TimeSpan? scriptTimeout = null, bool previewOnly = false)
+    public RyzenController(
+        AppSettings settings,
+        TimeSpan? scriptTimeout = null,
+        bool previewOnly = false,
+        EngineServices? engineServices = null,
+        EnginePaths? enginePaths = null)
     {
         Settings = settings;
         PreviewOnly = previewOnly;
         _scriptTimeout = scriptTimeout ?? TimeSpan.FromSeconds(60);
+        _engineServices = engineServices;
+        _enginePaths = enginePaths ?? new EnginePaths(null, ResolveLegacyRoot(settings));
         _uiContext = SynchronizationContext.Current;
+        if (!PreviewOnly)
+        {
+            Monitor = new MonitorService();
+            Monitor.Start();
+        }
+    }
+
+    static string ResolveLegacyRoot(AppSettings settings)
+    {
+        try
+        {
+            var root = settings.ResolvePaths().AppRoot;
+            if (!string.IsNullOrWhiteSpace(root)) return root;
+        }
+        catch
+        {
+        }
+        return EnginePaths.DefaultLegacyRoot;
+    }
+
+    ProfileEngine EnsureEngine()
+    {
+        lock (_engineGate)
+        {
+            if (_engine != null) return _engine;
+            var services = _engineServices ?? EngineRuntime.CreateDefault(_enginePaths);
+            _engine = new ProfileEngine(services, _enginePaths);
+            return _engine;
+        }
+    }
+
+    public void InitializeEngine()
+    {
+        if (PreviewOnly) return;
+        try { EnsureEngine().EnsureInitialized(); }
+        catch { }
+    }
+
+    public void SetModeConfigValue(string path, JsonNode? value)
+    {
+        try
+        {
+            if (PreviewOnly)
+            {
+                if (_previewModes.SetValue(path, value))
+                {
+                    NotifySettingsChanged();
+                    NotifyStateChanged();
+                }
+                return;
+            }
+            var engine = EnsureEngine();
+            if (!engine.Modes.SetValue(path, value)) return;
+            engine.Modes.Save(engine.Services.Files, engine.Paths.ModesPath);
+            NotifySettingsChanged();
+            NotifyStateChanged();
+        }
+        catch (Exception ex)
+        {
+            LastMessage = ex.Message;
+            LastMessageIsError = true;
+            NotifyStateChanged();
+        }
     }
 
     public static ProfileDefinition? FindProfile(string? key) =>
@@ -85,16 +163,13 @@ public sealed class RyzenController
         if (PreviewOnly) return; // No powercfg or owner files in visual preview.
         try
         {
-            var (appRoot, classicRoot) = Settings.ResolvePaths();
-            var activeScheme = GetActivePowerPlan();
+            var engine = EnsureEngine();
+            engine.EnsureInitialized();
+            var activeScheme = engine.Services.Power.GetActivePlan();
             if (string.IsNullOrEmpty(activeScheme))
                 return;
-
-            var battStatePath = Path.Combine(appRoot, "RyzenBattery.state.json");
-            var logPath = Path.Combine(classicRoot, "Ryzen Last Result.log");
-            RestoreDetectedProfile(activeScheme,
-                File.Exists(battStatePath) ? File.ReadAllText(battStatePath, Encoding.UTF8) : null,
-                File.Exists(logPath) ? File.ReadAllLines(logPath) : []);
+            var batteryJson = engine.Services.Files.ReadAllText(engine.Paths.StatePath);
+            RestoreDetectedProfile(activeScheme, batteryJson, engine.Log.ReadAll());
         }
         catch
         {
@@ -113,6 +188,22 @@ public sealed class RyzenController
         NotifyStateChanged();
     }
 
+    public async Task<ApplyResult?> ApplyStartupProfileIfNeededAsync()
+    {
+        if (PreviewOnly) return null;
+        string? key;
+        try
+        {
+            var engine = EnsureEngine();
+            if (!engine.ShouldApplyStartupProfile(out key) || key == null) return null;
+        }
+        catch
+        {
+            return null;
+        }
+        return await ApplyProfileAsync(key).ConfigureAwait(false);
+    }
+
     public async Task<ApplyResult> ApplyProfileAsync(string key)
     {
         if (PreviewOnly)
@@ -127,25 +218,9 @@ public sealed class RyzenController
             return new ApplyResult(false, "ERROR", $"Неизвестный профиль: {key}", ActiveProfile, false);
         }
 
-        var menuScript = Settings.GetMenuScriptPath();
-        if (!File.Exists(menuScript))
-        {
-            var missing = new ApplyResult(
-                false,
-                "ERROR",
-                $"Не найден скрипт: {menuScript}. Укажите папку RyzenAdj в настройках.",
-                ActiveProfile,
-                false);
-            LastMessage = missing.Detail;
-            LastMessageIsError = true;
-            NotifyStateChanged();
-            NotifyProfileApplied(missing);
-            return missing;
-        }
-
         // Latest-wins coalescing queue: if a switch is already running, immediately
         // retarget UI/BusyKey to the new selection and run it right after the atomic
-        // in-flight script finishes (skipping any intermediate superseded clicks).
+        // in-flight apply finishes (skipping any intermediate superseded clicks).
         TaskCompletionSource<ApplyResult>? queuedTcs = null;
         lock (_applyGate)
         {
@@ -189,8 +264,7 @@ public sealed class RyzenController
         while (true)
         {
             var elapsed = Stopwatch.StartNew();
-            var scriptPath = Settings.GetMenuScriptPath();
-            var result = await RunProfileScriptAsync(scriptPath, currentKey).ConfigureAwait(false);
+            var result = await RunEngineAsync(currentKey).ConfigureAwait(false);
 
             if (!firstCallerDone)
             {
@@ -234,81 +308,31 @@ public sealed class RyzenController
         }
     }
 
-    async Task<ApplyResult> RunProfileScriptAsync(string menuScript, string key)
+    async Task<ApplyResult> RunEngineAsync(string key)
     {
-        if (!File.Exists(menuScript))
-        {
-            return new ApplyResult(
-                false,
-                "ERROR",
-                $"Не найден скрипт: {menuScript}. Укажите папку RyzenAdj в настройках.",
-                ActiveProfile,
-                false);
-        }
-
-        var resultFile = Path.Combine(Path.GetTempPath(), $"RyzenTempGlass-{Guid.NewGuid():N}.json");
         try
         {
-            var args = $"-NoLogo -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass" +
-                       $" -File \"{menuScript}\"" +
-                       $" -ApplyProfile {key}" +
-                       $" -ResultPath \"{resultFile}\"";
-
-            using var proc = new Process
-            {
-                StartInfo = new ProcessStartInfo
-                {
-                    FileName = PowerShellExe,
-                    Arguments = args,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardError = true
-                }
-            };
-
-            // Starting Windows PowerShell can block for hundreds of milliseconds.
-            // Keep that startup work off the UI thread; no artificial switching delay.
-            await Task.Run(() => proc.Start()).ConfigureAwait(false);
-            var stderrTask = proc.StandardError.ReadToEndAsync();
-
-            using var cts = new CancellationTokenSource(_scriptTimeout);
+            var engine = EnsureEngine();
+            engine.EnsureInitialized();
+            var task = Task.Run(() => engine.Apply(key));
+            EngineApplyResult result;
             try
             {
-                await proc.WaitForExitAsync(cts.Token).ConfigureAwait(false);
+                result = await task.WaitAsync(_scriptTimeout).ConfigureAwait(false);
             }
-            catch (OperationCanceledException)
+            catch (TimeoutException)
             {
-                try { proc.Kill(entireProcessTree: true); } catch { }
-                throw new TimeoutException("Скрипт не ответил за 60 сек и был остановлен.");
+                return new ApplyResult(false, "ERROR",
+                    $"Движок не ответил за {_scriptTimeout.TotalSeconds:0} сек и был остановлен.",
+                    ActiveProfile, false);
             }
-
-            var exitCode = proc.ExitCode;
-            var stderr = (await stderrTask.ConfigureAwait(false)).Trim();
-
-            if (exitCode == 0 && File.Exists(resultFile))
-            {
-                var jsonText = await File.ReadAllTextAsync(resultFile, Encoding.UTF8).ConfigureAwait(false);
-                var parsed = ParseApplyResultJson(jsonText, key, ActiveProfile);
-                if (parsed.Success)
-                    ActiveProfile = parsed.ActiveKey;
-                return parsed;
-            }
-
-            var errSuffix = string.IsNullOrWhiteSpace(stderr) ? "" : $": {stderr}";
-            return new ApplyResult(
-                false,
-                "ERROR",
-                $"Нет ответа от скрипта (exitCode={exitCode}){errSuffix}",
-                ActiveProfile,
-                false);
+            if (result.Success)
+                ActiveProfile = result.ActiveKey;
+            return new ApplyResult(result.Success, result.Status, result.Detail, ActiveProfile, result.BrightnessWarning);
         }
         catch (Exception ex)
         {
             return new ApplyResult(false, "ERROR", ex.Message, ActiveProfile, false);
-        }
-        finally
-        {
-            try { if (File.Exists(resultFile)) File.Delete(resultFile); } catch { }
         }
     }
 
@@ -384,36 +408,6 @@ public sealed class RyzenController
         }
     }
 
-    static string? GetActivePowerPlan()
-    {
-        try
-        {
-            using var proc = new Process
-            {
-                StartInfo = new ProcessStartInfo
-                {
-                    FileName = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "powercfg.exe"),
-                    Arguments = "/getactivescheme",
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardOutput = true
-                }
-            };
-            proc.Start();
-            var output = proc.StandardOutput.ReadToEnd();
-            if (!proc.WaitForExit(5000))
-            {
-                try { proc.Kill(entireProcessTree: true); } catch { }
-                return null;
-            }
-            return ParseActiveSchemeGuid(output);
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
     void NotifyStateChanged()
     {
         if (_uiContext != null && SynchronizationContext.Current != _uiContext)
@@ -436,5 +430,17 @@ public sealed class RyzenController
             _uiContext.Post(_ => SettingsChanged?.Invoke(), null);
         else
             SettingsChanged?.Invoke();
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            Monitor?.Stop();
+            Monitor?.Dispose();
+        }
+        catch
+        {
+        }
     }
 }

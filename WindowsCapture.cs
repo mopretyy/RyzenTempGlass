@@ -29,6 +29,16 @@ internal static class WindowsCapture
         };
     }
 
+    internal static (Engine.EngineServices Services, Engine.EnginePaths Paths) CreateEngineFixture(string output)
+    {
+        var root = Path.Combine(output, "engine-state");
+        var legacy = Path.Combine(output, "fixture");
+        var paths = new Engine.EnginePaths(root, legacy);
+        var services = Engine.SimulatedEngineServices.Create(root, TimeSpan.FromMilliseconds(400),
+            new Engine.MemoryFileSystem(), isAdministrator: true, isOnAc: true);
+        return (services, paths);
+    }
+
     internal static async void Run(string output, GlassWindow menu, GlassWindow settings,
         DesktopWidgetForm widget, TrayManager tray, RyzenController controller, Action exit)
     {
@@ -205,24 +215,13 @@ internal static class WindowsCapture
             await Click(menu, "connect-main");
             Check(await settings.ExecuteUiAsync("document.getElementById('settings-scroll').scrollTop>0") == "true", "Connect link opens connection section in settings");
             menu.ShowAndActivate();
-            var activeBeforeMissingScript = controller.ActiveProfile;
-            await Click(menu, "mode-1");
-            Check(controller.LastMessageIsError && controller.ActiveProfile == activeBeforeMissingScript, "Missing script cannot change active profile");
-            Check(await menu.ExecuteUiAsync("""
-                !document.getElementById('toast').hidden &&
-                ['nav-settings','exit-main','connect-main','restore','mode-1','toast-close'].every(id=>{
-                  const el=document.getElementById(id),r=el.getBoundingClientRect();
-                  return r.top>=0 && r.bottom<=innerHeight && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
-                })
-                """) == "true", "Error leaves settings, exit, connection, modes, restore and close accessible");
-            Shot("after-error", menu.Bounds);
             await Ui(settings, $"document.getElementById('inp-path').value={JsonSerializer.Serialize(original)};document.getElementById('save-path').click()");
             Check(controller.Settings.ScriptExists(), "Engine fixture path restored");
             await Click(menu, "mode-3");
-            await Wait(() => !controller.IsBusy && controller.ActiveProfile == "3", "Retry after fixing path reaches fixture");
+            await Wait(() => !controller.IsBusy && controller.ActiveProfile == "3", "Built-in engine fixture applies profile 3");
             await Task.Delay(300);
             Check(await menu.ExecuteUiAsync("document.getElementById('toast').hidden") == "true",
-                "No stale error after successful retry");
+                "No stale error after successful apply");
             Shot("rc5-retry", menu.Bounds);
             controller.UpdateSettings(s => { s.WidgetStyle = "wallpaper-glass"; s.WidgetOpacity = 62; s.SmartTransparency = true; s.WallpaperColor = true; });
             settings.ShowAndActivate();
@@ -374,7 +373,7 @@ internal static class WindowsCapture
                 Check(widget.Visible && WindowFromPoint(point) == widget.Handle, "Win+D keeps desktop capsule visible and clickable");
                 Shot("after-win-d", screen);
             }
-            File.WriteAllText(Path.Combine(output, "capture-success.txt"), "v4 Windows GUI smoke passed; PowerShell fixture only.");
+            File.WriteAllText(Path.Combine(output, "capture-success.txt"), "v5 Windows GUI smoke passed; simulated engine fixture only.");
         }
         catch (Exception ex)
         {

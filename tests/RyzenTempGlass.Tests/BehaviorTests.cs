@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using System.Linq;
 using Xunit;
+using RyzenTempGlass.Engine;
 
 namespace RyzenTempGlass.Tests;
 
@@ -21,7 +23,7 @@ public class BehaviorTests
     {
         const string oldPlan = "11111111-1111-1111-1111-111111111111";
         const string newPlan = "22222222-2222-2222-2222-222222222222";
-        var c = new RyzenController(new AppSettings());
+        using var c = new RyzenController(new AppSettings());
         string[] log = [$"Profile key=2; scheme={oldPlan}"];
         c.RestoreDetectedProfile(oldPlan, null, log);
         Assert.Equal("2", c.ActiveProfile);
@@ -39,7 +41,7 @@ public class BehaviorTests
         using var fixture = new ScriptFixture();
         var marker = Path.Combine(fixture.Root, "should-not-exist.txt");
         fixture.Script($"Set-Content -LiteralPath '{marker.Replace("'", "''")}' -Value 'unsafe'");
-        var c = new RyzenController(new AppSettings { RyzenAdjPath = fixture.Root }, previewOnly: true);
+        using var c = new RyzenController(new AppSettings { RyzenAdjPath = fixture.Root }, previewOnly: true);
         c.RestoreActiveProfile();
         foreach (var key in new[] { "0", "1", "2", "3", "R" })
         {
@@ -131,7 +133,7 @@ public class BehaviorTests
     [Fact]
     public async Task UnknownProfile_IsRejectedBeforeLaunchingAnything()
     {
-        var c = new RyzenController(new AppSettings());
+        using var c = new RyzenController(new AppSettings());
         var result = await c.ApplyProfileAsync("4");
         Assert.False(result.Success);
         Assert.False(c.IsBusy);
@@ -139,12 +141,10 @@ public class BehaviorTests
     }
 
     [Fact]
-    public async Task Timeout_ClearsBusyBeforeFinalNotification_AndKillsProcess()
+    public async Task Timeout_ClearsBusyBeforeFinalNotification_AndStopsWaiting()
     {
-        using var fixture = new ScriptFixture();
-        var pidPath = Path.Combine(fixture.Root, "pid.txt");
-        fixture.Script($"$PID | Set-Content -LiteralPath '{pidPath.Replace("'", "''")}'\nStart-Sleep -Seconds 30");
-        var c = new RyzenController(new AppSettings { RyzenAdjPath = fixture.Root }, TimeSpan.FromSeconds(2));
+        var (services, paths, _) = TestEngine.Create("timeout", applyDelay: TimeSpan.FromMilliseconds(1500));
+        using var c = TestEngine.CreateController(services, paths, timeout: TimeSpan.FromMilliseconds(250));
         bool? busyAtCompletion = null;
         c.ProfileApplied += _ => busyAtCompletion = c.IsBusy;
         var result = await c.ApplyProfileAsync("1");
@@ -154,37 +154,30 @@ public class BehaviorTests
         Assert.True(c.LastApplyMilliseconds >= 0);
         Assert.Null(c.BusyKey);
         Assert.Equal(false, busyAtCompletion);
-        if (File.Exists(pidPath))
-        {
-            int pid = int.Parse(File.ReadAllText(pidPath).Trim());
-            await Task.Delay(250);
-            Assert.DoesNotContain(Process.GetProcesses(), p => p.Id == pid && !p.HasExited);
-        }
     }
 
     [Fact]
-    public async Task NonZeroExit_CannotBecomeSuccessEvenWithActiveJson()
+    public async Task EngineFailure_CannotBecomeSuccess()
     {
-        using var fixture = new ScriptFixture();
-        fixture.Script("""'{"Status":"ACTIVE","Detail":"OK"}' | Set-Content -LiteralPath $ResultPath; exit 5""");
-        var c = new RyzenController(new AppSettings { RyzenAdjPath = fixture.Root });
+        var (services, paths, _) = TestEngine.Create("failure");
+        var power = new RecordingPowerCfg(services.Power)
+        {
+            OnSetActive = _ => throw new EngineException("powercfg failed")
+        };
+        services = TestEngine.With(services, power: power);
+        using var c = TestEngine.CreateController(services, paths);
         var result = await c.ApplyProfileAsync("2");
         Assert.False(result.Success);
-        Assert.Contains("exitCode=5", result.Detail);
+        Assert.Equal("ERROR", result.Status);
+        Assert.Contains("Windows settings failed", result.Detail);
         Assert.Null(c.ActiveProfile);
     }
 
     [Fact]
     public async Task ApplyProfileAsync_WhileBusy_RetargetsImmediatelyAndRunsLatest()
     {
-        using var fixture = new ScriptFixture();
-        var logPath = Path.Combine(fixture.Root, "calls.log");
-        fixture.Script($$"""
-            Add-Content -LiteralPath '{{logPath.Replace("'", "''")}}' -Value $ApplyProfile
-            Start-Sleep -Milliseconds 350
-            '{"Status":"ACTIVE","Detail":"OK"}' | Set-Content -LiteralPath $ResultPath
-            """);
-        var c = new RyzenController(new AppSettings { RyzenAdjPath = fixture.Root });
+        var (services, paths, fs) = TestEngine.Create("busy", applyDelay: TimeSpan.FromMilliseconds(300));
+        using var c = TestEngine.CreateController(services, paths);
 
         var t1 = c.ApplyProfileAsync("1");
         await Task.Delay(80);
@@ -204,8 +197,11 @@ public class BehaviorTests
         Assert.False(c.IsBusy);
         Assert.Null(c.BusyKey);
 
-        var calls = File.ReadAllLines(logPath);
-        Assert.Equal(new[] { "1", "3" }, calls);
+        var log = (fs.ReadAllText(paths.LogPath) ?? "").Replace("\r\n", "\n");
+        var keys = log.Split('\n').Where(l => l.StartsWith("Profile key=")).ToList();
+        Assert.Equal(2, keys.Count);
+        Assert.StartsWith("Profile key=1;", keys[0]);
+        Assert.StartsWith("Profile key=3;", keys[1]);
     }
 
     sealed class ScriptFixture : IDisposable

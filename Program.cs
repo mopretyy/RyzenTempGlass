@@ -4,7 +4,9 @@ using System.Linq;
 using System.IO;
 using System.Security.Principal;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 [assembly: System.Runtime.Versioning.SupportedOSPlatform("windows")]
 
@@ -75,6 +77,7 @@ sealed class TrayApplicationContext : ApplicationContext
     readonly TrayManager _trayManager;
     readonly RegisteredWaitHandle _activateWait;
     readonly SynchronizationContext _uiContext;
+    readonly bool _startupHooks;
     bool _exiting;
 
     public TrayApplicationContext(EventWaitHandle activateEvent, string? captureOutput = null, bool preview = false, string? previewOutput = null)
@@ -87,8 +90,18 @@ sealed class TrayApplicationContext : ApplicationContext
         var settings = captureOutput != null ? WindowsCapture.CreateSettings(captureOutput) :
             AppSettings.Load(preview ? previewPath : null);
         if (preview) settings.StoragePath = previewPath;
-        _controller = new RyzenController(settings, previewOnly: preview);
-        if (captureOutput == null && !preview) _controller.RestoreActiveProfile();
+        (Engine.EngineServices Services, Engine.EnginePaths Paths)? captureFixture =
+            captureOutput != null ? WindowsCapture.CreateEngineFixture(captureOutput) : null;
+        _controller = new RyzenController(settings, previewOnly: preview,
+            engineServices: captureFixture?.Services, enginePaths: captureFixture?.Paths);
+        _startupHooks = captureOutput == null && !preview;
+        if (_startupHooks)
+        {
+            _controller.InitializeEngine();
+            _controller.RestoreActiveProfile();
+            _ = Task.Run(async () => await _controller.ApplyStartupProfileIfNeededAsync());
+            SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        }
 
         _settingsWindow = new GlassWindow(_controller, ResetWidgetPosition, ExitApplication, settingsSurface: true, openMain: ShowMainWindow);
         _mainWindow = new GlassWindow(_controller, ResetWidgetPosition, ExitApplication, openSettings: ShowSettings);
@@ -144,13 +157,23 @@ sealed class TrayApplicationContext : ApplicationContext
         _widgetForm.SyncPositionFromSettings();
     }
 
+    void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
+    {
+        if (_exiting || !_startupHooks) return;
+        if (e.Mode is not (PowerModes.StatusChange or PowerModes.Resume)) return;
+        if (SystemInformation.PowerStatus.PowerLineStatus != PowerLineStatus.Online) return;
+        _ = Task.Run(async () => await _controller.ApplyStartupProfileIfNeededAsync());
+    }
+
     void ExitApplication()
     {
         if (_exiting) return;
         _exiting = true;
 
+        if (_startupHooks) SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         _activateWait.Unregister(null);
         _trayManager.Dispose();
+        _controller.Dispose();
 
         _widgetForm.AllowRealClose = true;
         _widgetForm.Close();

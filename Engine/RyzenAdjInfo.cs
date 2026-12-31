@@ -52,4 +52,10 @@ public sealed class RyzenAdjInfo
 
     public bool ConfirmsStapm(decimal watts) =>
         StapmLimit.HasValue && StapmLimit.Value == watts;
+
+    public bool ConfirmsFast(decimal watts) =>
+        FastLimit.HasValue && FastLimit.Value == watts;
+
+    public bool ConfirmsSlow(decimal watts) =>
+        SlowLimit.HasValue && SlowLimit.Value == watts;
 }
