@@ -161,6 +161,24 @@ public class Rc5LayoutTests
     }
 
     [Fact]
+    public void V7MenuSizeFitsOwnerWorkAreaAndClearsWidget()
+    {
+        var area = new Rectangle(0, 0, 1920, 1020);
+        var menu = new Size(380, 760);
+        Assert.Equal(new Rectangle(1528, 12, 380, 760), SurfacePlacement.MenuBounds(area, menu, Rectangle.Empty));
+        var pinnedWidget = new Rectangle(area.Right - 324, area.Top, 324, 60);
+        var clear = SurfacePlacement.MenuBounds(area, menu, pinnedWidget);
+        Assert.NotNull(clear);
+        Assert.True(area.Contains(clear.Value));
+        var inflated = pinnedWidget;
+        inflated.Inflate(12, 12);
+        Assert.False(clear.Value.IntersectsWith(inflated));
+        // 125% DPI on the owner's 1920×1080 display (working area 1920×1020).
+        Assert.Equal(new Rectangle(area.Right - 475 - 12, 12, 475, 950),
+            SurfacePlacement.MenuBounds(area, new Size(475, 950), Rectangle.Empty));
+    }
+
+    [Fact]
     public void MenuRemainsInsideWorkAreaAndClearOfCapsuleAcrossPlacementGrid()
     {
         var area = new Rectangle(-1280, -700, 1280, 672);

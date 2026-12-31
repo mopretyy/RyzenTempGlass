@@ -40,7 +40,7 @@ sealed class GlassWindow : Form
 
     bool PlaceMenu(Rectangle area)
     {
-        var preferred = new Size(LogicalToDeviceUnits(380), LogicalToDeviceUnits(690));
+        var preferred = new Size(LogicalToDeviceUnits(380), LogicalToDeviceUnits(760));
         if (SurfacePlacement.MenuBounds(area, preferred, WidgetBounds?.Invoke() ?? Rectangle.Empty) is not Rectangle bounds)
             return false;
         Bounds = bounds;
@@ -75,16 +75,16 @@ sealed class GlassWindow : Form
         Text = settingsSurface ? "Настройки — Ryzen Control" : "Ryzen Control";
         FormBorderStyle = FormBorderStyle.None;
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = settingsSurface ? new Size(640, 780) : new Size(380, 690);
+        ClientSize = settingsSurface ? new Size(640, 780) : new Size(380, 760);
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
-        BackColor = Color.Black;
+        BackColor = Color.FromArgb(23, 23, 23);
         MaximizeBox = false;
         ShowInTaskbar = settingsSurface;
 
         Icon = IconHelper.LoadAppIcon(_controller.Settings.ResolvePaths().ClassicRoot);
 
-        _wv = new WebView2 { Dock = DockStyle.Fill, BackColor = Color.Black, DefaultBackgroundColor = Color.Transparent };
+        _wv = new WebView2 { Dock = DockStyle.Fill, BackColor = Color.FromArgb(23, 23, 23), DefaultBackgroundColor = Color.FromArgb(23, 23, 23) };
         Controls.Add(_wv);
 
         _controller.StateChanged += PushStateToUi;
@@ -170,7 +170,7 @@ sealed class GlassWindow : Form
         _wv.CoreWebView2.Settings.IsZoomControlEnabled = false;
         _wv.CoreWebView2.Settings.IsPinchZoomEnabled = false;
         _wv.CoreWebView2.Settings.IsSwipeNavigationEnabled = false;
-        _wv.DefaultBackgroundColor = Color.Transparent;
+        _wv.DefaultBackgroundColor = Color.FromArgb(23, 23, 23);
 
         _wv.CoreWebView2.WebMessageReceived += OnWebMessage;
         _wv.CoreWebView2.NewWindowRequested += (_, e) => e.Handled = true;
@@ -384,11 +384,6 @@ sealed class GlassWindow : Form
     [DllImport("gdi32.dll")] static extern IntPtr CreateRoundRectRgn(int left, int top, int right, int bottom, int width, int height);
     [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr hObject);
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
-    [DllImport("dwmapi.dll")] static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref Margins margins);
-    [DllImport("user32.dll")] static extern int SetWindowCompositionAttribute(IntPtr hwnd, ref CompositionData data);
-    [StructLayout(LayoutKind.Sequential)] struct Margins { public int Left, Right, Top, Bottom; }
-    [StructLayout(LayoutKind.Sequential)] struct AccentPolicy { public int State, Flags, GradientColor, Animation; }
-    [StructLayout(LayoutKind.Sequential)] struct CompositionData { public int Attribute; public IntPtr Data; public int Size; }
     const int WM_NCLBUTTONDOWN = 0xA1;
     const int HT_CAPTION = 2;
     const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
@@ -405,39 +400,14 @@ sealed class GlassWindow : Form
     {
         try
         {
-            // Windows acrylic. WebView stays transparent; CSS supplies the tint.
-            // This blurs windows but does not refract their edges.
+            // Solid dark window (v7): DWM dark mode, no accent border and no
+            // acrylic/blur behind the WebView — CSS paints the opaque surface.
             int dark = 1;
             DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
-            // One native rounded edge, no Windows accent-colour border competing
-            // with a differently rounded CSS frame.
             int noBorder = unchecked((int)0xFFFFFFFE);
             DwmSetWindowAttribute(Handle, 34, ref noBorder, sizeof(int));
-            var margins = new Margins { Left = -1, Right = -1, Top = -1, Bottom = -1 };
-            DwmExtendFrameIntoClientArea(Handle, ref margins);
-            // System acrylic adds its own almost-opaque tint, then CSS would tint
-            // twice. Accent acrylic uses only 1/255 native tint; CSS supplies the
-            // approved .54 neutral glass. State3 (legacy blur) is a black no-op on
-            // newer Windows 11 even when the API returns success.
-            int none = 1;
-            DwmSetWindowAttribute(Handle, 38, ref none, sizeof(int));
-            bool blurred = false;
-            var policy = new AccentPolicy { State = 4, Flags = 2, GradientColor = 0x011c1516 };
-            var memory = Marshal.AllocHGlobal(Marshal.SizeOf<AccentPolicy>());
-            try
-            {
-                Marshal.StructureToPtr(policy, memory, false);
-                var data = new CompositionData { Attribute = 19, Data = memory, Size = Marshal.SizeOf<AccentPolicy>() };
-                blurred = SetWindowCompositionAttribute(Handle, ref data) != 0;
-            }
-            finally { Marshal.FreeHGlobal(memory); }
-            if (!blurred)
-            {
-                int acrylic = 3;
-                DwmSetWindowAttribute(Handle, 38, ref acrylic, sizeof(int));
-            }
         }
-        catch { /* Older Windows keeps the readable CSS dark-material fallback. */ }
+        catch { /* Older Windows keeps the plain solid window. */ }
         if (Environment.OSVersion.Version.Build >= 22000)
         {
             int pref = DWMWCP_ROUND;

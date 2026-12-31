@@ -298,6 +298,8 @@
 | окно меню | 380×760 логических px (было 380×690), настройки 640×780; футер прижат к низу (`margin-top:auto`) |
 | без blur/градиентов | `backdrop-filter`/`background-image` не используются; `GlassWindow.ApplyRoundedWindow` больше не включает acrylic/DWM-блюр, фон окна `#171717` |
 
+Proof-скриншоты (12 сценариев, headless Chromium, 380×760 / 640×780, DPR 2) снимает `docs/design-v7/shoot-ui.cjs`: `NODE_PATH='C:\Users\mopre\projects\MediaShelf\node_modules' node docs/design-v7/shoot-ui.cjs` → `~/.capy/work/v6-design-proof/`.
+
 ---
 
 ## Чего избегать
