@@ -178,6 +178,20 @@ sealed class DesktopWidgetForm : Form
         return dx * dx + dy * dy <= radius * radius;
     }
 
+    bool CanDragWidget => !_controller.Settings.WidgetLocked && _controller.Settings.WidgetCorner == "free";
+
+    Cursor HoverCursor(Point point)
+    {
+        if (HitPill(point)) return Cursors.SizeWE;
+        if (CanDragWidget && ClientRectangle.Contains(point)) return WidgetCursors.Grab;
+        return Cursors.Default;
+    }
+
+    void ApplyCursor(Cursor want)
+    {
+        if (Cursor != want) Cursor = want;
+    }
+
     static bool AnimationsEnabled()
     {
         int enabled = 1;
@@ -284,6 +298,7 @@ sealed class DesktopWidgetForm : Form
             RefreshGlass();
             return;
         }
+        ApplyCursor(HoverCursor(e.Location));
         if (_pressed >= 0 && _controller.Settings.WidgetStyle == "revera-glass") RefreshGlass();
     }
 
@@ -292,6 +307,7 @@ sealed class DesktopWidgetForm : Form
         base.OnMouseMove(e);
         if (_sliderDrag)
         {
+            ApplyCursor(Cursors.SizeWE);
             if (!Capture) return;
             float mouseLogicalX = _mouseDownLogicalX + (MousePosition.X - _mouseDown.X) / ScaleFactor;
             double target = Math.Clamp((mouseLogicalX - _sliderGrab - 30) / 52.0, 0.0, 3.0);
@@ -303,7 +319,7 @@ sealed class DesktopWidgetForm : Form
             }
             return;
         }
-        if (e.Button == MouseButtons.Left && Capture && !_controller.Settings.WidgetLocked && _controller.Settings.WidgetCorner == "free")
+        if (e.Button == MouseButtons.Left && Capture && CanDragWidget)
         {
             var delta = new Size(MousePosition.X - _mouseDown.X, MousePosition.Y - _mouseDown.Y);
             if (!_dragging && (Math.Abs(delta.Width) > 5 || Math.Abs(delta.Height) > 5))
@@ -314,6 +330,7 @@ sealed class DesktopWidgetForm : Form
             }
             if (_dragging)
             {
+                ApplyCursor(WidgetCursors.Grabbing);
                 SetDesktopPosition(_dragOrigin + delta);
                 if (_dragRenderClock.ElapsedMilliseconds >= 28)
                 {
@@ -321,11 +338,11 @@ sealed class DesktopWidgetForm : Form
                     RefreshGlass();
                 }
             }
+            else ApplyCursor(HoverCursor(e.Location));
         }
         else
         {
-            var want = HitPill(e.Location) ? Cursors.SizeWE : Cursors.Default;
-            if (Cursor != want) Cursor = want;
+            ApplyCursor(HoverCursor(e.Location));
         }
     }
 
@@ -364,7 +381,7 @@ sealed class DesktopWidgetForm : Form
         if (_sliderDrag)
         {
             FinishSliderDrag(true);
-            Cursor = HitPill(e.Location) ? Cursors.SizeWE : Cursors.Default;
+            ApplyCursor(HoverCursor(e.Location));
             return;
         }
         bool dragged = _dragging;
@@ -378,13 +395,14 @@ sealed class DesktopWidgetForm : Form
         else if (_pressed >= 0 && _pressed == HitButton(e.Location))
             _ = _controller.ApplyProfileAsync(RyzenController.Profiles[_pressed].Key);
         _pressed = -1; _dragging = false;
+        ApplyCursor(HoverCursor(e.Location));
         RefreshGlass();
     }
 
     protected override void OnMouseLeave(EventArgs e)
     {
         base.OnMouseLeave(e);
-        if (!_sliderDrag && !Capture) Cursor = Cursors.Default;
+        if (!_sliderDrag && !Capture) ApplyCursor(Cursors.Default);
     }
 
     protected override void OnMouseCaptureChanged(EventArgs e)
@@ -403,6 +421,7 @@ sealed class DesktopWidgetForm : Form
                 if (!_dragging || IsDisposed) return;
                 _dragging = false; _pressed = -1;
                 _controller.UpdateSettings(s => s.SetFreeWidgetLocation(_screenPosition, Size));
+                Cursor = Cursors.Default;
                 RefreshGlass();
             }));
     }
