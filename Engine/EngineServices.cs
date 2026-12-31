@@ -106,6 +106,7 @@ public sealed class EngineServices
     public Action<TimeSpan> Sleep { get; init; } = Thread.Sleep;
     public bool UseSwitchMutex { get; init; } = true;
     public bool DryRun { get; init; }
+    public TimeSpan ApplyDelay { get; init; } = TimeSpan.Zero;
     public List<string> Journal { get; init; } = [];
     public Action<TimeSpan, CancellationToken>? Delay { get; init; }
 }
