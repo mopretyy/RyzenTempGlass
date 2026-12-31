@@ -101,7 +101,10 @@ sealed class TrayApplicationContext : ApplicationContext
             _lastOnAc = SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Online;
             _controller.InitializeEngine();
             _controller.RestoreActiveProfile();
-            _ = Task.Run(async () => await _controller.ApplyStartupProfileIfNeededAsync());
+            if (_lastOnAc)
+                _ = Task.Run(async () => await _controller.ApplyStartupProfileIfNeededAsync());
+            else
+                _ = Task.Run(async () => await _controller.ApplyAutonomyOnBatteryIfNeededAsync());
             SystemEvents.PowerModeChanged += OnPowerModeChanged;
         }
 
@@ -164,9 +167,13 @@ sealed class TrayApplicationContext : ApplicationContext
         if (_exiting || !_startupHooks) return;
         var onAc = SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Online;
         var enteredAc = onAc && !_lastOnAc;
+        var leftAc = !onAc && _lastOnAc;
         _lastOnAc = onAc;
-        if (e.Mode != PowerModes.StatusChange || !enteredAc) return;
-        _ = Task.Run(async () => await _controller.ApplyStartupProfileIfNeededAsync());
+        if (e.Mode != PowerModes.StatusChange) return;
+        if (enteredAc)
+            _ = Task.Run(async () => await _controller.ApplyStartupProfileIfNeededAsync());
+        else if (leftAc)
+            _ = Task.Run(async () => await _controller.ApplyAutonomyOnBatteryIfNeededAsync());
     }
 
     void ExitApplication()

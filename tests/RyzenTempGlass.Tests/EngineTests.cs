@@ -1384,4 +1384,165 @@ public class EngineTests
         using var controller4 = TestEngine.CreateController(services4, paths4);
         Assert.Null(await controller4.ApplyStartupProfileIfNeededAsync());
     }
+
+    [Fact]
+    public void ModeConfig_AutonomyOnBatterySettingDefaultsSchemaAndRoundtrip()
+    {
+        var config = ModeConfig.CreateDefault();
+        Assert.True(config.ApplyAutonomyOnBattery);
+
+        var schema = config.BuildSchema();
+        var field = schema.OfType<JsonObject>().Single(f => f["path"]!.GetValue<string>() == "startup.applyAutonomyOnBattery");
+        Assert.Equal("Включать «Автономию» при работе от батареи", field["label"]!.GetValue<string>());
+        Assert.Equal("Запуск", field["group"]!.GetValue<string>());
+        Assert.Equal("bool", field["type"]!.GetValue<string>());
+        Assert.Equal(0, ModeConfig.AsInt(field["min"]));
+        Assert.Equal(1, ModeConfig.AsInt(field["max"]));
+        Assert.Equal(1, ModeConfig.AsInt(field["step"]));
+
+        Assert.True(config.SetValue("startup.applyAutonomyOnBattery", false));
+        Assert.False(config.ApplyAutonomyOnBattery);
+
+        var fs = new MemoryFileSystem();
+        var path = @"C:\sim\modes.json";
+        config.Save(fs, path);
+        var loaded = ModeConfig.Load(fs, path);
+        Assert.False(loaded.ApplyAutonomyOnBattery);
+
+        fs.WriteAllText(path, """{"version":2,"modes":{"1":{"TemperatureC":66}}}""");
+        var merged = ModeConfig.Load(fs, path);
+        Assert.True(merged.ApplyAutonomyOnBattery);
+    }
+
+    [Fact]
+    public void AutonomyOnBattery_AppliesAutonomyWhenTemperatureProfileActive()
+    {
+        var (services, paths, fs) = TestEngine.Create("battery-auto", isOnAc: false);
+        var power = new RecordingPowerCfg(services.Power);
+        var lenovo = new FakeLenovo { Mode = 2 };
+        services = TestEngine.With(Quiet(services), power: power, lenovo: lenovo);
+        var engine = new ProfileEngine(services, paths);
+
+        Assert.True(engine.Apply("1").Success);
+        Assert.Equal("1", engine.DetectActiveProfile());
+        Assert.Equal("1", ModeConfig.Load(fs, paths.ModesPath).SavedProfileKey);
+
+        var result = engine.ApplyAutonomyOnBatteryIfNeeded();
+
+        Assert.NotNull(result);
+        Assert.True(result!.Success);
+        Assert.Equal("ACTIVE", result.Status);
+        Assert.Equal("0", result.ActiveKey);
+        var state = EngineState.Load(fs, paths.StatePath);
+        Assert.NotNull(state);
+        Assert.Equal(state!.BatteryPlan, services.Power.GetActivePlan());
+        Assert.Equal("0", engine.DetectActiveProfile());
+        var lines = LogLines(paths, fs);
+        Assert.Contains("Battery switch: applying autonomy.", lines);
+        Assert.Contains($"Profile key=0; scheme={state.BatteryPlan}", lines);
+        Assert.Equal("1", engine.Modes.SavedProfileKey);
+        Assert.Equal("1", ModeConfig.Load(fs, paths.ModesPath).SavedProfileKey);
+    }
+
+    [Fact]
+    public void AutonomyOnBattery_SkipsWhenAlreadyAutonomous()
+    {
+        var (services, paths, fs) = TestEngine.Create("battery-auto-already", isOnAc: false);
+        var engine = new ProfileEngine(Quiet(services), paths);
+
+        Assert.True(engine.Apply("0").Success);
+        Assert.Equal("0", engine.DetectActiveProfile());
+        var linesBefore = LogLines(paths, fs).Length;
+
+        Assert.False(engine.ShouldApplyAutonomyOnBattery());
+        Assert.Null(engine.ApplyAutonomyOnBatteryIfNeeded());
+
+        var lines = LogLines(paths, fs).Skip(linesBefore).ToArray();
+        Assert.DoesNotContain("Battery switch: applying autonomy.", lines);
+    }
+
+    [Fact]
+    public void AutonomyOnBattery_SkipsWhenSettingDisabled()
+    {
+        var (services, paths, fs) = TestEngine.Create("battery-auto-off", isOnAc: false);
+        var modes = ModeConfig.CreateDefault();
+        modes.SetSavedProfileKey("1");
+        Assert.True(modes.SetValue("startup.applyAutonomyOnBattery", false));
+        modes.Save(fs, paths.ModesPath);
+        var engine = new ProfileEngine(Quiet(services), paths);
+
+        Assert.False(engine.ShouldApplyAutonomyOnBattery());
+        Assert.Null(engine.ApplyAutonomyOnBatteryIfNeeded());
+        Assert.DoesNotContain("Battery switch: applying autonomy.", LogText(paths, fs));
+        Assert.False(fs.FileExists(paths.StatePath));
+    }
+
+    [Fact]
+    public void AutonomyOnBattery_SkipsOnAc()
+    {
+        var (services, paths, fs) = TestEngine.Create("battery-auto-ac", isOnAc: true);
+        var engine = new ProfileEngine(Quiet(services), paths);
+
+        Assert.True(engine.Apply("1").Success);
+        Assert.False(engine.ShouldApplyAutonomyOnBattery());
+        Assert.Null(engine.ApplyAutonomyOnBatteryIfNeeded());
+        Assert.DoesNotContain("Battery switch: applying autonomy.", LogText(paths, fs));
+        Assert.False(fs.FileExists(paths.StatePath));
+    }
+
+    [Fact]
+    public void AutonomyOnBattery_AppliesWhenNoProfileDetected()
+    {
+        var (services, paths, fs) = TestEngine.Create("battery-auto-fresh", isOnAc: false);
+        var engine = new ProfileEngine(Quiet(services), paths);
+
+        Assert.Null(engine.DetectActiveProfile());
+        Assert.True(engine.ShouldApplyAutonomyOnBattery());
+        var result = engine.ApplyAutonomyOnBatteryIfNeeded();
+
+        Assert.NotNull(result);
+        Assert.True(result!.Success);
+        Assert.Equal("0", result.ActiveKey);
+        Assert.Equal("0", engine.DetectActiveProfile());
+        Assert.Contains("Battery switch: applying autonomy.", LogLines(paths, fs));
+    }
+
+    [Fact]
+    public async Task Controller_AutonomyOnBatteryAppliesAndKeepsSavedProfileKey()
+    {
+        var (services, paths, fs) = TestEngine.Create("controller-battery-auto", isOnAc: false);
+        var power = new RecordingPowerCfg(services.Power);
+        services = TestEngine.With(Quiet(services), power: power);
+        var modes = ModeConfig.CreateDefault();
+        modes.SetSavedProfileKey("1");
+        modes.Save(fs, paths.ModesPath);
+        using var controller = TestEngine.CreateController(services, paths);
+
+        var result = await controller.ApplyAutonomyOnBatteryIfNeededAsync();
+
+        Assert.NotNull(result);
+        Assert.True(result!.Success);
+        Assert.Equal("0", result.ActiveKey);
+        Assert.Equal("0", controller.ActiveProfile);
+        var state = EngineState.Load(fs, paths.StatePath);
+        Assert.NotNull(state);
+        Assert.Equal(state!.BatteryPlan, services.Power.GetActivePlan());
+        Assert.Equal("1", ModeConfig.Load(fs, paths.ModesPath).SavedProfileKey);
+        Assert.Null(await controller.ApplyAutonomyOnBatteryIfNeededAsync());
+    }
+
+    [Fact]
+    public void Controller_SetModeConfigAutonomyOnBatteryPersists()
+    {
+        var (services, paths, fs) = TestEngine.Create("controller-autonomy-setting");
+        using var controller = TestEngine.CreateController(services, paths);
+
+        Assert.True(controller.ModeConfigJson!["startup"]!["applyAutonomyOnBattery"]!.GetValue<bool>());
+        Assert.Contains(controller.ModeSchemaJson!.OfType<JsonObject>(), f => f["path"]!.GetValue<string>() == "startup.applyAutonomyOnBattery");
+
+        controller.SetModeConfigValue("startup.applyAutonomyOnBattery", false);
+
+        Assert.False(controller.ModeConfigJson!["startup"]!["applyAutonomyOnBattery"]!.GetValue<bool>());
+        Assert.False(ModeConfig.Load(fs, paths.ModesPath).ApplyAutonomyOnBattery);
+    }
 }

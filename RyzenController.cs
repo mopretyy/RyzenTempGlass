@@ -216,6 +216,21 @@ public sealed class RyzenController : IDisposable
         return await ApplyProfileAsync(key).ConfigureAwait(false);
     }
 
+    public async Task<ApplyResult?> ApplyAutonomyOnBatteryIfNeededAsync()
+    {
+        if (PreviewOnly) return null;
+        try
+        {
+            var engine = EnsureEngine();
+            if (!engine.ShouldApplyAutonomyOnBattery()) return null;
+        }
+        catch
+        {
+            return null;
+        }
+        return await ApplyProfileAsync("0").ConfigureAwait(false);
+    }
+
     public async Task<ApplyResult> ApplyProfileAsync(string key)
     {
         if (PreviewOnly)

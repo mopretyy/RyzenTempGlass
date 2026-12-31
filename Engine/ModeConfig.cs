@@ -42,6 +42,7 @@ public sealed class ModeConfig
             ["startup"] = new JsonObject
             {
                 ["applyTemperatureProfileOnAc"] = true,
+                ["applyAutonomyOnBattery"] = true,
                 ["savedProfileKey"] = "2",
             },
             ["modes"] = new JsonObject
@@ -270,6 +271,8 @@ public sealed class ModeConfig
 
     public bool ApplyTemperatureProfileOnAc => GetBool("startup.applyTemperatureProfileOnAc", true);
 
+    public bool ApplyAutonomyOnBattery => GetBool("startup.applyAutonomyOnBattery", true);
+
     public string SavedProfileKey => NormalizeProfileKey(GetString("startup.savedProfileKey"));
 
     public void SetSavedProfileKey(string key)
@@ -370,6 +373,7 @@ public sealed class ModeConfig
         ModeFields("3", GroupPower);
 
         list.Add(new FieldDef("startup.applyTemperatureProfileOnAc", "Применять температурный профиль при работе от сети", "", 0, 1, 1, GroupStartup, "bool"));
+        list.Add(new FieldDef("startup.applyAutonomyOnBattery", "Включать «Автономию» при работе от батареи", "", 0, 1, 1, GroupStartup, "bool"));
 
         return list.ToArray();
     }

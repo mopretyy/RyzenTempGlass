@@ -56,6 +56,14 @@ public class BehaviorTests
     }
 
     [Fact]
+    public async Task Preview_AutonomyOnBatteryReturnsNullWithoutTouchingPower()
+    {
+        using var c = new RyzenController(new AppSettings(), previewOnly: true);
+        Assert.Null(await c.ApplyAutonomyOnBatteryIfNeededAsync());
+        Assert.Null(c.ActiveProfile);
+    }
+
+    [Fact]
     public void V4Appearance_DefaultsValidationAndPersistence()
     {
         var file = Path.GetTempFileName();

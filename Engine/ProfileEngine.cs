@@ -451,4 +451,26 @@ public sealed class ProfileEngine
         Log.Write($"Startup profile: applying saved profile {key} on AC.");
         return Apply(key);
     }
+
+    public bool ShouldApplyAutonomyOnBattery()
+    {
+        if (!Modes.ApplyAutonomyOnBattery) return false;
+        if (Services.System.IsOnAc) return false;
+        EnsureInitialized();
+        try
+        {
+            return DetectActiveProfile() != "0";
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public EngineApplyResult? ApplyAutonomyOnBatteryIfNeeded()
+    {
+        if (!ShouldApplyAutonomyOnBattery()) return null;
+        Log.Write("Battery switch: applying autonomy.");
+        return Apply("0");
+    }
 }
