@@ -288,14 +288,15 @@ const {pathToFileURL}=require('node:url');
   {path:'autonomy.flags.quiet',label:'Lenovo Quiet',group:'Автономия',type:'bool'},
   {path:'autonomy.hwinfo.interval',label:'Интервал HWiNFO',unit:'мс',min:1000,max:60000,step:1000,group:'Мониторинг',type:'number'},
   {path:'autonomy.policy',label:'Схема питания',group:'Мониторинг',type:'select',options:[{value:'balanced',label:'Сбалансированная'},{value:'power',label:'Высокая производительность'}]},
-  {path:'note',label:'Комментарий',group:'Мониторинг',type:'string'}
+  {path:'note',label:'Комментарий',group:'Мониторинг',type:'string'},
+  {path:'modes.2.StapmLimitMw',label:'Лимит STAPM (Баланс)',unit:'мВт',min:0,max:120000,step:500,group:'Мониторинг',type:'number'}
  ];
- const modeConfig={temperatureC:75,cpuMaxPercent:100,boostMode:2,autonomy:{dc:{cpuMax:80},limits:{stapmMw:15000},flags:{gpuPrefs:true,quiet:false},hwinfo:{interval:10000},policy:'balanced'},note:'ok'};
+ const modeConfig={temperatureC:75,cpuMaxPercent:100,boostMode:2,autonomy:{dc:{cpuMax:80},limits:{stapmMw:15000},flags:{gpuPrefs:true,quiet:false},hwinfo:{interval:10000},policy:'balanced'},note:'ok',modes:{'2':{StapmLimitMw:null}}};
  await host({modeSchema:schema,modeConfig});
  assert.equal(await page.locator('#engine-tools').isVisible(),true);
  assert.equal(await page.locator('.mgroup').count(),3);
  assert.deepEqual(await page.locator('.mgroup-title').allInnerTexts(),['Температурный профиль','Автономия','Мониторинг']);
- assert.equal(await page.locator('#engine-count').innerText(),'10 параметров');
+ assert.equal(await page.locator('#engine-count').innerText(),'11 параметров');
  const tempRow=page.locator('.mrow[data-path="temperatureC"]');
  assert.equal(await tempRow.locator('.mlabel-text').innerText(),'Температура');
  assert.equal(await tempRow.locator('.mpath').innerText(),'temperatureC');
@@ -344,19 +345,33 @@ const {pathToFileURL}=require('node:url');
  assert.equal(await tempRow.locator('input[type=range]').inputValue(),'70','Idle row follows host state');
  assert.equal(await boostRow.locator('input[type=number]').inputValue(),'1','Focused row keeps the draft');
  await boostRow.locator('input[type=number]').press('Tab');
+ assert.deepEqual(await take(),[{cmd:'setModeConfig',path:'boostMode',value:1}],'Draft commits on blur');
  // Search, empty state and clear.
  await page.fill('#engine-search','stapm');
- assert.equal(await page.locator('.mrow:visible').count(),1);
- assert.equal(await page.locator('.mgroup:visible .mgroup-count').innerText(),'1 / 4');
- assert.equal(await page.innerText('#engine-count'),'1 из 10');
+ assert.equal(await page.locator('.mrow:visible').count(),2);
+ assert.equal(await page.locator('.mgroup:visible').count(),2);
+ assert.equal(await page.locator('.mgroup[data-group="Автономия"] .mgroup-count').innerText(),'1 / 4');
+ assert.equal(await page.locator('.mgroup[data-group="Мониторинг"] .mgroup-count').innerText(),'1 / 4');
+ assert.equal(await page.innerText('#engine-count'),'2 из 11');
  assert.equal(await page.locator('#engine-clear').isVisible(),true);
  await page.fill('#engine-search','zzz');
  assert.equal(await page.locator('.mrow:visible').count(),0);
  assert.equal(await page.innerText('#engine-empty-filter'),'Ничего не найдено');
  await page.locator('#engine-clear').click();
- assert.equal(await page.locator('.mrow:visible').count(),10);
- assert.equal(await page.innerText('#engine-count'),'10 параметров');
+ assert.equal(await page.locator('.mrow:visible').count(),11);
+ assert.equal(await page.innerText('#engine-count'),'11 параметров');
  assert.equal(await page.locator('#engine-search').inputValue(),'');
+ // Nullable numeric field: empty means auto, clearing commits null; step is relative to min.
+ const stapmRow=page.locator('.mrow[data-path="modes.2.StapmLimitMw"]');
+ assert.equal(await stapmRow.locator('input[type=number]').inputValue(),'');
+ assert.equal(await stapmRow.locator('input[type=number]').getAttribute('placeholder'),'авто');
+ await stapmRow.locator('input[type=number]').fill('15250');
+ await stapmRow.locator('input[type=number]').press('Tab');
+ assert.deepEqual(await take(),[{cmd:'setModeConfig',path:'modes.2.StapmLimitMw',value:15500}],'Step rounds relative to min');
+ await stapmRow.locator('input[type=number]').fill('');
+ await stapmRow.locator('input[type=number]').press('Tab');
+ assert.deepEqual(await take(),[{cmd:'setModeConfig',path:'modes.2.StapmLimitMw',value:null}],'Clearing an optional field sends null');
+ assert.equal(await stapmRow.locator('input[type=number]').inputValue(),'');
  // Collapsible group.
  const autoHead=page.locator('.mgroup[data-group="Автономия"] .mgroup-head');
  await autoHead.click();

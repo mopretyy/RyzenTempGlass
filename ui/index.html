@@ -689,18 +689,27 @@ function buildModeRow(item,config){
  } else if(isNumber){
   let range=null;
   const step=item.step!=null&&item.step>0?item.step:1;
+  const base=item.min!=null?item.min:0;
+  // A null value (e.g. optional PPT limits) means "auto"; clearing the field restores it.
+  const nullable=value===null;
+  const fallback=typeof value==='number'?String(value):'';
   if(hasRange){
    range=document.createElement('input');range.type='range';range.min=String(item.min);range.max=String(item.max);range.step=String(step);range.id=id;
    range.value=String(clampNum(value??item.min,item.min,item.max));range.setAttribute('aria-label',item.label);
   }
   const input=document.createElement('input');input.type='number';input.step=String(step);if(item.min!=null)input.min=String(item.min);if(item.max!=null)input.max=String(item.max);
   if(!hasRange)input.id=id;input.setAttribute('aria-label',item.label+(item.unit?' ('+item.unit+')':''));
-  input.value=value!=null&&typeof value==='number'?String(value):'';
+  input.value=fallback;if(nullable)input.placeholder='авто';
   const commitValue=raw=>{
-   let v=typeof raw==='number'?raw:parseFloat(String(raw).replace(',','.'));
-   if(!Number.isFinite(v)){input.value=value!=null&&typeof value==='number'?String(value):'';return}
+   const text=String(raw??'').trim();
+   if(text===''){
+    if(nullable){input.value='';if(range)range.value=String(clampNum(base,item.min,item.max));commitModeValue(item,null);return}
+    input.value=fallback;return;
+   }
+   let v=Number(text.replace(',','.'));
+   if(!Number.isFinite(v)){input.value=fallback;return}
+   if(step>0)v=base+Math.round((v-base)/step)*step;
    v=clampNum(v,item.min,item.max);
-   if(step>0)v=Math.round(v/step)*step;
    v=Number(v.toFixed(6));
    input.value=String(v);if(range)range.value=String(v);
    commitModeValue(item,v);
@@ -712,7 +721,7 @@ function buildModeRow(item,config){
   ctl.appendChild(input);
   if(item.unit){const unit=document.createElement('span');unit.className='munit';unit.textContent=item.unit;ctl.appendChild(unit)}
   row.kind='number';
-  row.set=v=>{if(document.activeElement===range||document.activeElement===input)return;if(v==null){input.value='';return}input.value=String(v);if(range)range.value=String(clampNum(v,item.min,item.max))};
+  row.set=v=>{if(document.activeElement===range||document.activeElement===input)return;if(v==null){input.value='';if(range)range.value=String(clampNum(base,item.min,item.max));return}input.value=String(v);if(range)range.value=String(clampNum(v,item.min,item.max))};
  } else {
   const input=document.createElement('input');input.type='text';input.id=id;input.spellcheck=false;input.value=value!=null?String(value):'';
   input.onchange=()=>commitModeValue(item,input.value);
