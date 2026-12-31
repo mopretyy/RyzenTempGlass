@@ -80,18 +80,27 @@ public sealed class ProfileEngine
             IReadOnlyList<BrightnessPanel> panels = [];
             var brightnessNote = "Brightness was not available from Windows.";
             BrightnessTransition? transition = null;
+            var brightnessReportedZero = false;
             try
             {
                 panels = Services.Brightness.GetPanels();
-                if (panels.Count == 1)
+                if (panels.Count == 1 && panels[0].CurrentBrightness == 0)
+                {
+                    brightnessReportedZero = true;
+                    brightnessNote = "Brightness unavailable (display off or reported 0%).";
+                    panels = [];
+                }
+                else if (panels.Count == 1)
+                {
                     transition = new BrightnessTransition(Services.System.IsOnAc, panels[0].CurrentBrightness);
+                }
             }
             catch (Exception ex)
             {
                 brightnessNote = ex.Message;
                 panels = [];
             }
-            brightnessWarning = panels.Count == 0;
+            brightnessWarning = panels.Count == 0 && !brightnessReportedZero;
 
             if (transition != null)
                 Services.Power.SetValueIndex(transition.Value.Ac, "SCHEME_CURRENT", "SUB_VIDEO", "VIDEONORMALLEVEL", transition.Value.Value);
@@ -364,22 +373,26 @@ public sealed class ProfileEngine
         return resultCode;
     }
 
-    string ConfirmBrightness(IReadOnlyList<BrightnessPanel> savedPanels)
+    internal string ConfirmBrightness(IReadOnlyList<BrightnessPanel> savedPanels)
     {
+        var validPanels = savedPanels.Where(p => p.CurrentBrightness > 0).ToList();
+        if (validPanels.Count == 0)
+            return "Brightness unavailable (display off or reported 0%).";
         var current = Services.Brightness.GetPanels();
         var restored = false;
-        foreach (var saved in savedPanels)
+        foreach (var saved in validPanels)
         {
             var panel = current.FirstOrDefault(p => string.Equals(p.InstanceName, saved.InstanceName, StringComparison.OrdinalIgnoreCase));
             if (panel == null)
                 throw new EngineException("The internal display disconnected during the switch.");
             if (panel.CurrentBrightness == saved.CurrentBrightness) continue;
+            if (saved.CurrentBrightness == 0) continue;
             Services.Brightness.SetBrightness(saved.InstanceName, saved.CurrentBrightness);
             restored = true;
         }
         if (restored)
         {
-            var pending = savedPanels.ToList();
+            var pending = validPanels.ToList();
             for (var attempt = 0; attempt < 5 && pending.Count > 0; attempt++)
             {
                 Services.Sleep(TimeSpan.FromMilliseconds(120));
@@ -391,7 +404,7 @@ public sealed class ProfileEngine
             if (pending.Count > 0)
                 throw new EngineException("Windows did not confirm the restored brightness.");
         }
-        var values = string.Join(", ", savedPanels.Select(p => p.CurrentBrightness + "%"));
+        var values = string.Join(", ", validPanels.Select(p => p.CurrentBrightness + "%"));
         return restored ? "Brightness restored to " + values + "." : "Brightness unchanged at " + values + ".";
     }
 

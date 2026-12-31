@@ -814,6 +814,65 @@ public class EngineTests
     }
 
     [Fact]
+    public void Brightness_ReportedZero_TreatedAsUnavailableWithoutTouchingPlanOrConfirm()
+    {
+        var (services, paths, fs) = TestEngine.Create("brightness-zero");
+        var brightness = new FakeBrightness();
+        brightness.Panels[0] = new BrightnessPanel(brightness.Panels[0].InstanceName, 0);
+        var power = new RecordingPowerCfg(services.Power);
+        services = TestEngine.With(Quiet(services), power: power, brightness: brightness);
+        var engine = new ProfileEngine(services, paths);
+
+        var result = engine.Apply("1");
+
+        Assert.True(result.Success);
+        Assert.False(result.BrightnessWarning);
+        Assert.DoesNotContain(power.Values, v => v.Setting == "VIDEONORMALLEVEL");
+        Assert.Empty(brightness.SetCalls);
+        var lines = LogLines(paths, fs);
+        Assert.Contains("Brightness unavailable (display off or reported 0%).", lines);
+        Assert.DoesNotContain(lines, l => l.Contains("Brightness unchanged at 0%"));
+        Assert.Contains("CoreTemperatureLimitConfirmed=60", lines);
+    }
+
+    [Fact]
+    public void ConfirmBrightness_NeverRestoresZero()
+    {
+        var (services, paths, _) = TestEngine.Create("confirm-zero");
+        var brightness = new FakeBrightness();
+        var power = new RecordingPowerCfg(services.Power);
+        services = TestEngine.With(Quiet(services), power: power, brightness: brightness);
+        var engine = new ProfileEngine(services, paths);
+
+        var note = engine.ConfirmBrightness([new BrightnessPanel(@"DISPLAY\SIM\1", 0)]);
+
+        Assert.Equal("Brightness unavailable (display off or reported 0%).", note);
+        Assert.Empty(brightness.SetCalls);
+    }
+
+    [Fact]
+    public void ConfirmBrightness_SkipsZeroAmongSavedPanels()
+    {
+        var (services, paths, _) = TestEngine.Create("confirm-zero-mixed");
+        var brightness = new FakeBrightness();
+        brightness.Panels.Clear();
+        brightness.Panels.Add(new BrightnessPanel(@"DISPLAY\SIM\1", 0));
+        brightness.Panels.Add(new BrightnessPanel(@"DISPLAY\SIM\2", 30));
+        var power = new RecordingPowerCfg(services.Power);
+        services = TestEngine.With(Quiet(services), power: power, brightness: brightness);
+        var engine = new ProfileEngine(services, paths);
+
+        var note = engine.ConfirmBrightness([
+            new BrightnessPanel(@"DISPLAY\SIM\1", 0),
+            new BrightnessPanel(@"DISPLAY\SIM\2", 50)
+        ]);
+
+        Assert.Equal("Brightness restored to 50%.", note);
+        Assert.DoesNotContain(brightness.SetCalls, c => c.Value == 0);
+        Assert.Contains((@"DISPLAY\SIM\2", (byte)50), brightness.SetCalls);
+    }
+
+    [Fact]
     public void LenovoQuiet_EnterAndLeaveRestoreOriginalMode()
     {
         var (services, paths, fs) = TestEngine.Create("lenovo");
