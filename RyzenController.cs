@@ -42,6 +42,9 @@ public sealed class RyzenController
     readonly TimeSpan _scriptTimeout;
 
     readonly SynchronizationContext? _uiContext;
+    readonly object _applyGate = new();
+    string? _pendingKey;
+    TaskCompletionSource<ApplyResult>? _pendingTcs;
 
     public AppSettings Settings { get; }
     public string? ActiveProfile { get; private set; }
@@ -124,11 +127,6 @@ public sealed class RyzenController
             return new ApplyResult(false, "ERROR", $"Неизвестный профиль: {key}", ActiveProfile, false);
         }
 
-        if (IsBusy)
-        {
-            return new ApplyResult(false, "BUSY", "Переключение уже выполняется.", ActiveProfile, false);
-        }
-
         var menuScript = Settings.GetMenuScriptPath();
         if (!File.Exists(menuScript))
         {
@@ -145,14 +143,110 @@ public sealed class RyzenController
             return missing;
         }
 
-        IsBusy = true;
-        BusyKey = key;
-        var elapsed = Stopwatch.StartNew();
+        // Latest-wins coalescing queue: if a switch is already running, immediately
+        // retarget UI/BusyKey to the new selection and run it right after the atomic
+        // in-flight script finishes (skipping any intermediate superseded clicks).
+        TaskCompletionSource<ApplyResult>? queuedTcs = null;
+        lock (_applyGate)
+        {
+            if (IsBusy)
+            {
+                if (string.Equals(BusyKey, key, StringComparison.Ordinal) && _pendingTcs != null)
+                {
+                    queuedTcs = _pendingTcs;
+                }
+                else
+                {
+                    _pendingTcs?.TrySetResult(new ApplyResult(true, "SUPERSEDED", "Заменено новым выбором.", ActiveProfile, false));
+                    queuedTcs = new TaskCompletionSource<ApplyResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    _pendingKey = key;
+                    _pendingTcs = queuedTcs;
+                    BusyKey = key;
+                }
+            }
+            else
+            {
+                IsBusy = true;
+                BusyKey = key;
+                _pendingKey = null;
+                _pendingTcs = null;
+            }
+        }
+
+        if (queuedTcs != null)
+        {
+            NotifyStateChanged();
+            return await queuedTcs.Task.ConfigureAwait(false);
+        }
+
         NotifyStateChanged();
 
-        var resultFile = Path.Combine(Path.GetTempPath(), $"RyzenTempGlass-{Guid.NewGuid():N}.json");
-        ApplyResult finalResult;
+        string currentKey = key;
+        TaskCompletionSource<ApplyResult>? currentTcs = null;
+        ApplyResult firstCallerResult = new(false, "ERROR", "Не выполнено.", ActiveProfile, false);
+        bool firstCallerDone = false;
 
+        while (true)
+        {
+            var elapsed = Stopwatch.StartNew();
+            var scriptPath = Settings.GetMenuScriptPath();
+            var result = await RunProfileScriptAsync(scriptPath, currentKey).ConfigureAwait(false);
+
+            if (!firstCallerDone)
+            {
+                firstCallerResult = result;
+                firstCallerDone = true;
+            }
+            currentTcs?.TrySetResult(result);
+
+            string? nextKey;
+            TaskCompletionSource<ApplyResult>? nextTcs;
+            lock (_applyGate)
+            {
+                LastApplyMilliseconds = elapsed.ElapsedMilliseconds;
+                if (_pendingKey != null)
+                {
+                    nextKey = _pendingKey;
+                    nextTcs = _pendingTcs;
+                    _pendingKey = null;
+                    _pendingTcs = null;
+                    BusyKey = nextKey;
+                }
+                else
+                {
+                    nextKey = null;
+                    nextTcs = null;
+                    IsBusy = false;
+                    BusyKey = null;
+                }
+            }
+
+            if (nextKey != null)
+            {
+                currentKey = nextKey;
+                currentTcs = nextTcs;
+                NotifyStateChanged();
+                continue;
+            }
+
+            SetResultState(result);
+            return firstCallerResult;
+        }
+    }
+
+    async Task<ApplyResult> RunProfileScriptAsync(string menuScript, string key)
+    {
+        if (!File.Exists(menuScript))
+        {
+            return new ApplyResult(
+                false,
+                "ERROR",
+                $"Не найден скрипт: {menuScript}. Укажите папку RyzenAdj в настройках.",
+                ActiveProfile,
+                false);
+        }
+
+        var resultFile = Path.Combine(Path.GetTempPath(), $"RyzenTempGlass-{Guid.NewGuid():N}.json");
         try
         {
             var args = $"-NoLogo -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass" +
@@ -194,35 +288,28 @@ public sealed class RyzenController
             if (exitCode == 0 && File.Exists(resultFile))
             {
                 var jsonText = await File.ReadAllTextAsync(resultFile, Encoding.UTF8).ConfigureAwait(false);
-                finalResult = ParseApplyResultJson(jsonText, key, ActiveProfile);
-                if (finalResult.Success)
-                    ActiveProfile = finalResult.ActiveKey;
+                var parsed = ParseApplyResultJson(jsonText, key, ActiveProfile);
+                if (parsed.Success)
+                    ActiveProfile = parsed.ActiveKey;
+                return parsed;
             }
-            else
-            {
-                var errSuffix = string.IsNullOrWhiteSpace(stderr) ? "" : $": {stderr}";
-                finalResult = new ApplyResult(
-                    false,
-                    "ERROR",
-                    $"Нет ответа от скрипта (exitCode={exitCode}){errSuffix}",
-                    ActiveProfile,
-                    false);
-            }
+
+            var errSuffix = string.IsNullOrWhiteSpace(stderr) ? "" : $": {stderr}";
+            return new ApplyResult(
+                false,
+                "ERROR",
+                $"Нет ответа от скрипта (exitCode={exitCode}){errSuffix}",
+                ActiveProfile,
+                false);
         }
         catch (Exception ex)
         {
-            finalResult = new ApplyResult(false, "ERROR", ex.Message, ActiveProfile, false);
+            return new ApplyResult(false, "ERROR", ex.Message, ActiveProfile, false);
         }
         finally
         {
             try { if (File.Exists(resultFile)) File.Delete(resultFile); } catch { }
-            IsBusy = false;
-            BusyKey = null;
-            LastApplyMilliseconds = elapsed.ElapsedMilliseconds;
         }
-
-        SetResultState(finalResult);
-        return finalResult;
     }
 
     void SetResultState(ApplyResult result)

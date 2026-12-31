@@ -71,7 +71,7 @@ sealed class GlassWindow : Form
         _openSettings = openSettings;
         _openMain = openMain;
 
-        Text = settingsSurface ? "Настройки — Ryzen Temp" : "Ryzen Temp";
+        Text = settingsSurface ? "Настройки — Ryzen Control" : "Ryzen Control";
         FormBorderStyle = FormBorderStyle.None;
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = settingsSurface ? new Size(580, 740) : new Size(360, 354);
@@ -122,7 +122,7 @@ sealed class GlassWindow : Form
                 MessageBox.Show(
                     this,
                     $"Не удалось запустить WebView2 (проверьте наличие Microsoft Edge WebView2 Runtime):\n\n{ex.Message}",
-                    "Ryzen Temp — Ошибка WebView2",
+                    "Ryzen Control — Ошибка WebView2",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
             }

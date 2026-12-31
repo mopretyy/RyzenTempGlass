@@ -54,4 +54,29 @@ public class GlassTests
         Assert.Equal(0, buttons.GetPixel(250, 30).A);
         Assert.Equal(255, buttons.GetPixel(30, 30).A);
     }
+
+    [Fact]
+    public void ReveraLiquidGlass_SurvivesRoundTripAndRendersSpecularRim()
+    {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
+        try
+        {
+            var settings = new AppSettings { WidgetStyle = "revera-glass" };
+            settings.Save(path);
+            Assert.Equal("revera-glass", AppSettings.Load(path).WidgetStyle);
+        }
+        finally { File.Delete(path); }
+
+        var bounds = new Rectangle(40, 40, 324, 60);
+        using var light = WallpaperGlass.RenderRegion(bounds, 30, "revera-glass", false, Color.Red, false, 25);
+        using var dense = WallpaperGlass.RenderRegion(bounds, 30, "revera-glass", false, Color.Red, false, 90);
+        using var pill0 = WallpaperGlass.RenderRegion(bounds, 30, "revera-glass", true, Color.Red, false, 62, 0f, 0f);
+        using var pill2 = WallpaperGlass.RenderRegion(bounds, 30, "revera-glass", true, Color.Red, false, 62, 2f, 0.10f);
+        Assert.Equal(new Size(324, 60), dense.Size);
+        Assert.Equal(0, dense.GetPixel(0, 0).A);
+        Assert.Equal(255, dense.GetPixel(162, 30).A);
+        Assert.NotEqual(light.GetPixel(162, 30).ToArgb(), dense.GetPixel(162, 30).ToArgb());
+        Assert.Equal(0, pill2.GetPixel(0, 0).A);
+        Assert.NotEqual(pill0.GetPixel(30, 30).ToArgb(), pill2.GetPixel(30, 30).ToArgb());
+    }
 }

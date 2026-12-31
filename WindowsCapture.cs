@@ -112,12 +112,12 @@ internal static class WindowsCapture
             await Click(settings, "sw-pause");
             Check(controller.Settings.PauseWidgetUnderLoad, "Load pause setting saved through UI");
             await Click(settings, "sw-pause");
-            foreach (var style in new[] { "wallpaper-glass", "clear-glass", "frost", "black", "black-tint", "buttons", "windows11" })
+            foreach (var style in new[] { "wallpaper-glass", "clear-glass", "revera-glass", "frost", "black", "black-tint", "buttons", "windows11" })
             {
                 await Ui(settings, $"document.getElementById('widget-style').value='{style}';document.getElementById('widget-style').dispatchEvent(new Event('change'))");
                 Check(controller.Settings.WidgetStyle == style, "Style saved through settings: " + style);
                 Check(AppSettings.Load(controller.Settings.StoragePath).WidgetStyle == style, "Style persisted: " + style);
-                bool fixedColour = style is "black" or "clear-glass" or "windows11";
+                bool fixedColour = style is "black" or "clear-glass" or "revera-glass" or "windows11";
                 Check(await settings.ExecuteUiAsync("Array.from(document.querySelectorAll('.swatch,#custom-color')).every(el=>el.disabled===" +
                     JsonSerializer.Serialize(fixedColour) + ")") == "true", "Palette availability matches material: " + style);
                 Shot("after-settings-" + style, settings.Bounds);
@@ -320,7 +320,7 @@ internal static class WindowsCapture
             position = widget.DesktopScreenPosition;
             point = new Point(position.X + 134, position.Y + 30);
             SetCursorPos(0, 0);
-            foreach (var style in new[] { "wallpaper-glass", "clear-glass", "frost", "black", "black-tint", "buttons", "windows11" })
+            foreach (var style in new[] { "wallpaper-glass", "clear-glass", "revera-glass", "frost", "black", "black-tint", "buttons", "windows11" })
             {
                 controller.UpdateSettings(s => s.WidgetStyle = style);
                 await Task.Delay(350);

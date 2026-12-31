@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
@@ -11,8 +12,17 @@ sealed class DesktopWidgetForm : Form
     readonly RyzenController _controller;
     internal event Action? DesktopBoundsChanged;
     readonly Timer _timer;
+    readonly Timer _animTimer;
+    readonly Stopwatch _animClock = new();
+    double _pillPos = -1, _pillVel, _pillTarget = -1;
+    float _pillSquash;
+    bool _pillInitialized;
+    bool _sliderDrag;
+    double _sliderTarget;
+    float _sliderGrab, _mouseDownLogicalX;
     Point _screenPosition, _mouseDown, _dragOrigin;
-    int _hover = -1, _pressed = -1;
+    readonly Stopwatch _dragRenderClock = Stopwatch.StartNew();
+    int _pressed = -1;
     bool _dragging;
     readonly WidgetResourcePolicy _resourcePolicy = new();
     readonly DesktopLoadMonitor _loadMonitor = new();
@@ -32,19 +42,21 @@ sealed class DesktopWidgetForm : Form
     public DesktopWidgetForm(RyzenController controller)
     {
         _controller = controller;
-        Text = "Ryzen Temp — Виджет рабочего стола";
+        Text = "Ryzen Control — Виджет рабочего стола";
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
         ApplySize();
         AutoScaleMode = AutoScaleMode.None;
         ShowInTaskbar = false;
         _screenPosition = controller.Settings.GetSafeWidgetLocation(Size);
-        _controller.StateChanged += RefreshGlass;
+        _controller.StateChanged += OnControllerStateChanged;
         _controller.SettingsChanged += SyncSettings;
+        _animTimer = new Timer { Interval = 16 };
+        _animTimer.Tick += (_, _) => StepPillAnimation();
         _timer = new Timer { Interval = 2000 };
         _timer.Tick += (_, _) =>
         {
-            if (_dragging) return; // Never swap the wallpaper crop beneath a held pointer.
+            if (_dragging || _sliderDrag) return; // Never swap the wallpaper crop beneath a held pointer.
             SetResourcePause(_resourcePolicy.Update(_loadMonitor.ReadCpuPercent(),
                 DesktopLoadMonitor.IsFullscreen, controller.Settings.PauseWidgetUnderLoad));
             if (_resourcePaused) return;
@@ -149,6 +161,110 @@ sealed class DesktopWidgetForm : Form
         return -1;
     }
 
+    static int ProfileIndex(string? key)
+    {
+        for (int i = 0; i < 4; i++)
+            if (RyzenController.Profiles[i].Key == key) return i;
+        return -1;
+    }
+
+    int ActiveButtonIndex() => ProfileIndex(_controller.IsBusy ? _controller.BusyKey : _controller.ActiveProfile);
+
+    bool HitPill(Point point)
+    {
+        if (!_pillInitialized || _pillPos < -0.5 || ActiveButtonIndex() < 0) return false;
+        float cx = (float)((30 + 52 * _pillPos) * ScaleFactor), cy = 30 * ScaleFactor, radius = 24 * ScaleFactor;
+        float dx = point.X - cx, dy = point.Y - cy;
+        return dx * dx + dy * dy <= radius * radius;
+    }
+
+    static bool AnimationsEnabled()
+    {
+        int enabled = 1;
+        SystemParametersInfo(0x1042, 0, ref enabled, 0);
+        return enabled != 0;
+    }
+
+    void OnControllerStateChanged()
+    {
+        if (_sliderDrag) { RefreshGlass(); return; }
+        int target = ActiveButtonIndex();
+        if (target >= 0 && _pillInitialized && _pillPos >= -0.5)
+        {
+            if (Math.Abs(_pillTarget - target) > 1e-4)
+            {
+                _pillTarget = target;
+                _animClock.Restart();
+                if (!_animTimer.Enabled) _animTimer.Start();
+            }
+        }
+        else
+        {
+            _animTimer.Stop();
+            _pillPos = _pillTarget = target;
+            _pillVel = 0; _pillSquash = 0;
+            if (target >= 0) _pillInitialized = true;
+        }
+        RefreshGlass();
+    }
+
+    void StepPillAnimation()
+    {
+        if (IsDisposed || !Visible || _resourcePaused || _dragging)
+        {
+            _animTimer.Stop();
+            _pillSquash = 0;
+            return;
+        }
+        double dt = Math.Clamp(_animClock.Elapsed.TotalSeconds, 0.004, 0.04);
+        _animClock.Restart();
+        bool animate = AnimationsEnabled();
+        if (_sliderDrag)
+        {
+            // Follow the pointer with a short exponential catch-up (lerp by timer tick).
+            double k = animate ? 1.0 - Math.Exp(-dt / 0.038) : 1.0;
+            double before = _pillPos;
+            _pillPos += (_sliderTarget - _pillPos) * k;
+            if (Math.Abs(_sliderTarget - _pillPos) < 0.002) _pillPos = _sliderTarget;
+            double velocity = dt > 0 ? (_pillPos - before) / dt : 0;
+            _pillSquash = (float)Math.Clamp(Math.Abs(velocity) * 0.022, 0.0, 0.14);
+            if (_pillPos == _sliderTarget)
+            {
+                _pillSquash = 0;
+                _animTimer.Stop();
+            }
+            RefreshGlass();
+            return;
+        }
+        if (!animate)
+        {
+            _pillPos = _pillTarget;
+            _pillVel = 0; _pillSquash = 0;
+            _animTimer.Stop();
+            RefreshGlass();
+            return;
+        }
+        // Semi-implicit Euler spring ported from Revera GlassPillMotion (stiffness 280, damping 26).
+        double t = dt;
+        while (t > 0)
+        {
+            double step = t > 1.0 / 240.0 ? 1.0 / 240.0 : t;
+            double accel = -280.0 * (_pillPos - _pillTarget) - 26.0 * _pillVel;
+            _pillVel += accel * step;
+            _pillPos += _pillVel * step;
+            t -= step;
+        }
+        _pillSquash = (float)Math.Clamp(Math.Abs(_pillVel) * 0.030, 0.0, 0.14);
+        if (Math.Abs(_pillPos - _pillTarget) < 0.004 && Math.Abs(_pillVel) < 0.02)
+        {
+            _pillPos = _pillTarget;
+            _pillVel = 0;
+            _pillSquash = 0;
+            _animTimer.Stop();
+        }
+        RefreshGlass();
+    }
+
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
@@ -156,28 +272,88 @@ sealed class DesktopWidgetForm : Form
         Capture = true;
         _mouseDown = MousePosition; _dragOrigin = _screenPosition;
         _pressed = HitButton(e.Location); _dragging = false;
+        if (HitPill(e.Location))
+        {
+            _sliderDrag = true;
+            _sliderTarget = _pillPos;
+            _mouseDownLogicalX = (float)(e.Location.X / ScaleFactor);
+            _sliderGrab = _mouseDownLogicalX - (float)(30 + 52 * _pillPos);
+            _pillVel = 0;
+            _animClock.Restart();
+            Cursor = Cursors.SizeWE;
+            RefreshGlass();
+            return;
+        }
+        if (_pressed >= 0 && _controller.Settings.WidgetStyle == "revera-glass") RefreshGlass();
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        if (_sliderDrag)
+        {
+            if (!Capture) return;
+            float mouseLogicalX = _mouseDownLogicalX + (MousePosition.X - _mouseDown.X) / ScaleFactor;
+            double target = Math.Clamp((mouseLogicalX - _sliderGrab - 30) / 52.0, 0.0, 3.0);
+            if (Math.Abs(target - _sliderTarget) > 1e-5)
+            {
+                _sliderTarget = target;
+                _animClock.Restart();
+                if (!_animTimer.Enabled) _animTimer.Start();
+            }
+            return;
+        }
         if (e.Button == MouseButtons.Left && Capture && !_controller.Settings.WidgetLocked && _controller.Settings.WidgetCorner == "free")
         {
             var delta = new Size(MousePosition.X - _mouseDown.X, MousePosition.Y - _mouseDown.Y);
             if (!_dragging && (Math.Abs(delta.Width) > 5 || Math.Abs(delta.Height) > 5))
             {
                 _dragging = true;
-                // A stable translucent material during drag, not a stale photograph
-                // hopping to a new crop every 500ms. Restore the lens once on release.
+                _dragRenderClock.Restart();
                 RefreshGlass();
             }
-            if (_dragging) SetDesktopPosition(_dragOrigin + delta);
+            if (_dragging)
+            {
+                SetDesktopPosition(_dragOrigin + delta);
+                if (_dragRenderClock.ElapsedMilliseconds >= 28)
+                {
+                    _dragRenderClock.Restart();
+                    RefreshGlass();
+                }
+            }
         }
         else
         {
-            int hover = HitButton(e.Location);
-            if (_hover != hover) { _hover = hover; RefreshGlass(); }
+            var want = HitPill(e.Location) ? Cursors.SizeWE : Cursors.Default;
+            if (Cursor != want) Cursor = want;
         }
+    }
+
+    void FinishSliderDrag(bool applyNearest)
+    {
+        if (!_sliderDrag) return;
+        _sliderDrag = false;
+        int current = ActiveButtonIndex();
+        int nearest = Math.Clamp((int)Math.Round(Math.Clamp(_sliderTarget, 0.0, 3.0)), 0, 3);
+        bool change = applyNearest && !_controller.PreviewOnly && current >= 0 && nearest != current;
+        _pillTarget = change ? nearest : (current >= 0 ? current : nearest);
+        _pillVel = 0;
+        _animClock.Restart();
+        if (!_animTimer.Enabled) _animTimer.Start();
+        _pressed = -1;
+        if (change)
+        {
+            _ = _controller.ApplyProfileAsync(RyzenController.Profiles[nearest].Key);
+            if (!(_controller.IsBusy && _controller.BusyKey == RyzenController.Profiles[nearest].Key))
+            {
+                // Missing script / rejected command: keep the pill on the current mode.
+                _pillTarget = current;
+                _pillPos = current;
+                _pillVel = 0; _pillSquash = 0;
+                _animTimer.Stop();
+            }
+        }
+        RefreshGlass();
     }
 
     protected override void OnMouseUp(MouseEventArgs e)
@@ -185,6 +361,12 @@ sealed class DesktopWidgetForm : Form
         base.OnMouseUp(e);
         Capture = false;
         if (e.Button != MouseButtons.Left) return;
+        if (_sliderDrag)
+        {
+            FinishSliderDrag(true);
+            Cursor = HitPill(e.Location) ? Cursors.SizeWE : Cursors.Default;
+            return;
+        }
         bool dragged = _dragging;
         _dragging = false;
         if (dragged)
@@ -193,17 +375,28 @@ sealed class DesktopWidgetForm : Form
             _controller.UpdateSettings(s => s.SetFreeWidgetLocation(_screenPosition, Size));
             SyncPositionFromSettings();
         }
-        else if (_pressed >= 0 && _pressed == HitButton(e.Location) && !_controller.IsBusy)
+        else if (_pressed >= 0 && _pressed == HitButton(e.Location))
             _ = _controller.ApplyProfileAsync(RyzenController.Profiles[_pressed].Key);
         _pressed = -1; _dragging = false;
         RefreshGlass();
     }
 
-    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _hover = -1; RefreshGlass(); }
+    protected override void OnMouseLeave(EventArgs e)
+    {
+        base.OnMouseLeave(e);
+        if (!_sliderDrag && !Capture) Cursor = Cursors.Default;
+    }
 
     protected override void OnMouseCaptureChanged(EventArgs e)
     {
         base.OnMouseCaptureChanged(e);
+        if (!Capture && _sliderDrag)
+            BeginInvoke(new Action(() =>
+            {
+                if (!_sliderDrag || IsDisposed) return;
+                FinishSliderDrag(false);
+                Cursor = Cursors.Default;
+            }));
         if (!Capture && _dragging)
             BeginInvoke(new Action(() =>
             {
@@ -224,21 +417,26 @@ sealed class DesktopWidgetForm : Form
             g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
             var s = _controller.Settings;
             string style = s.WidgetStyle;
-            if (style is not ("wallpaper-glass" or "clear-glass" or "frost" or "black" or "black-tint" or "buttons" or "windows11"))
+            if (style is not ("wallpaper-glass" or "clear-glass" or "revera-glass" or "frost" or "black" or "black-tint" or "buttons" or "windows11"))
                 style = "wallpaper-glass";
             Color tint;
             try { tint = ColorTranslator.FromHtml(s.CustomColor); }
             catch (Exception e) when (e is ArgumentException or FormatException) { tint = Color.FromArgb(152, 46, 216); }
-            if (_dragging)
+            bool revera = style == "revera-glass";
             {
-                using var path = Rounded(new RectangleF(0, 0, Width, Height), 30 * ScaleFactor);
-                using var fill = new SolidBrush(Color.FromArgb(185, 22, 21, 28));
-                if (style != "buttons") g.FillPath(fill, path);
-            }
-            else
-            {
+                int actIdx = ActiveButtonIndex();
+                if (!_pillInitialized || (!_animTimer.Enabled && !_sliderDrag && _pillTarget != actIdx))
+                {
+                    _pillPos = _pillTarget = actIdx;
+                    _pillVel = 0; _pillSquash = 0;
+                    if (actIdx >= 0) _pillInitialized = true;
+                }
+                float pillPos = revera ? (float)_pillPos : -1f;
+                float pillSquash = revera ? _pillSquash : 0f;
+                if (revera && _pressed >= 0 && _pressed == actIdx && !_animTimer.Enabled && !_sliderDrag) pillSquash = -0.045f;
                 using var backing = WallpaperGlass.RenderRegion(new Rectangle(_screenPosition, Size),
-                    30 * ScaleFactor, style, s.SmartTransparency, tint, s.WallpaperColor, s.WidgetOpacity);
+                    30 * ScaleFactor, style, s.SmartTransparency, tint, s.WallpaperColor, s.WidgetOpacity,
+                    pillPos, pillSquash);
                 g.DrawImageUnscaled(backing, 0, 0);
                 _wallpaperGeneration = WallpaperGlass.Generation;
             }
@@ -246,7 +444,8 @@ sealed class DesktopWidgetForm : Form
             float logicalWidth = Width / ScaleFactor;
             bool fluent = style == "windows11";
             bool black = style is "black" or "black-tint";
-            if (style != "buttons")
+            string? shownKey = _controller.IsBusy && _controller.BusyKey != null ? _controller.BusyKey : _controller.ActiveProfile;
+            if (style != "buttons" && !revera)
             {
                 using var path = Rounded(new RectangleF(.7f, .7f, logicalWidth - 1.4f, 58.6f), 29.3f);
                 if (fluent)
@@ -262,47 +461,94 @@ sealed class DesktopWidgetForm : Form
                     g.FillPath(sheen, path);
                 }
             }
-            for (int i = 0; i < 4; i++)
+            if (revera)
             {
-                var p = RyzenController.Profiles[i];
-                var r = new RectangleF(8 + i * 52, 8, 44, 44);
-                bool selected = _controller.ActiveProfile == p.Key;
-                using var circle = new GraphicsPath();
-                circle.AddEllipse(r);
-                using var cardFill = new LinearGradientBrush(r,
-                    selected ? Color.FromArgb(250, 255, 255, 255) : Color.FromArgb(_hover == i ? 65 : black ? 36 : 18, Color.White),
-                    selected ? Color.FromArgb(232, 236, 234, 244) : Color.FromArgb(_hover == i ? 35 : 10, Color.White), 90);
-                if (fluent)
+                // 2x supersampled vector overlay for Retina-smooth icons (zero jagged pixels).
+                using var hiRes = new Bitmap(Width * 2, Height * 2, PixelFormat.Format32bppPArgb);
+                using (var hg = Graphics.FromImage(hiRes))
                 {
-                    using var fill = new SolidBrush(selected ? Color.FromArgb(194, 184, 222) : Color.FromArgb(_hover == i ? 88 : 69, _hover == i ? 83 : 65, _hover == i ? 102 : 78));
-                    g.FillPath(fill, circle);
-                    using var border = new Pen(Color.FromArgb(101, 95, 116), .6f);
-                    g.DrawPath(border, circle);
+                    hg.SmoothingMode = SmoothingMode.HighQuality;
+                    hg.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                    hg.CompositingQuality = CompositingQuality.HighQuality;
+                    hg.ScaleTransform(ScaleFactor * 2f, ScaleFactor * 2f);
+                    for (int i = 0; i < 4; i++)
+                    {
+                        var p = RyzenController.Profiles[i];
+                        var r = new RectangleF(8 + i * 52, 8, 44, 44);
+                        bool selected = shownKey == p.Key;
+                        var shadow = hg.Save();
+                        hg.TranslateTransform(0, 1);
+                        DrawGlyph(hg, i, r, Color.FromArgb(selected ? 130 : 85, Color.Black));
+                        hg.Restore(shadow);
+                        DrawGlyph(hg, i, r, selected ? Color.White : Color.FromArgb(185, Color.White));
+                    }
                 }
-                else g.FillPath(cardFill, circle);
-                if (!fluent) DrawRim(g, circle, r, selected ? .7f : black ? .2f : .55f);
-                if (!selected && !fluent)
+                g.ResetTransform();
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.DrawImage(hiRes, new Rectangle(0, 0, Width, Height), 0, 0, hiRes.Width, hiRes.Height, GraphicsUnit.Pixel);
+                g.ScaleTransform(ScaleFactor, ScaleFactor);
+            }
+            else
+            {
+                int selIdx = ProfileIndex(shownKey);
+                bool hasPill = selIdx >= 0 && _pillInitialized && _pillPos >= -0.5;
+                for (int i = 0; i < 4; i++)
                 {
-                    var shadow = g.Save();
-                    g.TranslateTransform(0, 1);
-                    DrawGlyph(g, i, r, Color.FromArgb(110, Color.Black));
-                    g.Restore(shadow);
+                    var p = RyzenController.Profiles[i];
+                    var r = new RectangleF(8 + i * 52, 8, 44, 44);
+                    bool selected = shownKey == p.Key;
+                    if (hasPill && selected) continue;
+                    using var circle = new GraphicsPath();
+                    circle.AddEllipse(r);
+                    if (fluent)
+                    {
+                        using var fill = new SolidBrush(selected ? Color.FromArgb(194, 184, 222) : Color.FromArgb(69, 65, 78));
+                        g.FillPath(fill, circle);
+                        using var border = new Pen(Color.FromArgb(101, 95, 116), .6f);
+                        g.DrawPath(border, circle);
+                    }
+                    else
+                    {
+                        using var cardFill = new LinearGradientBrush(r,
+                            selected ? Color.FromArgb(250, 255, 255, 255) : Color.FromArgb(black ? 36 : 18, Color.White),
+                            selected ? Color.FromArgb(232, 236, 234, 244) : Color.FromArgb(10, Color.White), 90);
+                        g.FillPath(cardFill, circle);
+                        DrawRim(g, circle, r, selected ? .7f : black ? .2f : .55f);
+                    }
+                    if (!selected && !fluent)
+                    {
+                        var shadow = g.Save();
+                        g.TranslateTransform(0, 1);
+                        DrawGlyph(g, i, r, Color.FromArgb(110, Color.Black));
+                        g.Restore(shadow);
+                    }
+                    DrawModeIcon(g, i, r, selected ? SelectedGlyphColor(fluent) : InactiveGlyphColor(i, fluent), fluent);
                 }
-                if (fluent && i != 2)
+                if (hasPill)
                 {
-                    using var candidate = new Font("Segoe Fluent Icons", 22, FontStyle.Regular, GraphicsUnit.Pixel);
-                    using var icons = candidate.Name == "Segoe Fluent Icons" ? (Font)candidate.Clone() : new Font("Segoe MDL2 Assets", 22, FontStyle.Regular, GraphicsUnit.Pixel);
-                    using var ink = new SolidBrush(selected ? Color.FromArgb(39, 35, 46) : Color.FromArgb(245, 245, 247));
-                    using var centered = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-                    // Installed Windows font only; no font files redistributed.
-                    g.DrawString(new[] { "\uE859", "\uE708", "\uE793", "\uE945" }[i], icons, ink, r, centered);
-                }
-                else DrawGlyph(g, i, r, selected ? (fluent ? Color.FromArgb(39, 35, 46) : Color.FromArgb(23, 22, 28)) : Color.FromArgb(250, Color.White));
-                if (_controller.IsBusy && _controller.BusyKey == p.Key)
-                {
-                    using var pen = new Pen(selected ? Color.FromArgb(90, 23, 22, 28) : Color.FromArgb(190, Color.White), 1.5f);
-                    // Deliberately stationary: no 2fps spinner and no continuous repaint.
-                    g.DrawEllipse(pen, r.X + 3, r.Y + 3, 38, 38);
+                    float sq = Math.Clamp(_pillSquash, -0.08f, 0.16f);
+                    float cx = (float)(30 + 52 * _pillPos);
+                    float rx = 22f * (1f + sq), ry = 22f * (1f - sq * 0.45f);
+                    var shape = new RectangleF(cx - rx, 30f - ry, rx * 2f, ry * 2f);
+                    var icon = new RectangleF(cx - 22f, 8f, 44f, 44f);
+                    using var circle = new GraphicsPath();
+                    circle.AddEllipse(shape);
+                    if (fluent)
+                    {
+                        using var fill = new SolidBrush(Color.FromArgb(194, 184, 222));
+                        g.FillPath(fill, circle);
+                        using var border = new Pen(Color.FromArgb(101, 95, 116), .6f);
+                        g.DrawPath(border, circle);
+                    }
+                    else
+                    {
+                        using var cardFill = new LinearGradientBrush(icon,
+                            Color.FromArgb(250, 255, 255, 255), Color.FromArgb(232, 236, 234, 244), 90);
+                        g.FillPath(cardFill, circle);
+                        DrawRim(g, circle, shape, .7f);
+                    }
+                    DrawModeIcon(g, selIdx, icon, SelectedGlyphColor(fluent), fluent);
                 }
             }
             if (s.WidgetLabel)
@@ -310,16 +556,18 @@ sealed class DesktopWidgetForm : Form
                 var active = RyzenController.FindProfile(_controller.ActiveProfile);
                 string? key = _controller.IsBusy ? _controller.BusyKey : active?.Key;
                 string status = WidgetModeLabel(key);
-                using var title = new Font(fluent ? "Segoe UI Variable Text" : "Segoe UI", 13.5f, FontStyle.Bold, GraphicsUnit.Pixel);
-                using var small = new Font(fluent ? "Segoe UI Variable Text" : "Segoe UI", fluent ? 12 : 13, FontStyle.Bold, GraphicsUnit.Pixel);
-                using var text = new SolidBrush(Color.FromArgb(240, Color.White));
-                using var muted = new SolidBrush(Color.FromArgb(210, Color.White));
+                using var title = new Font(fluent || revera ? "Segoe UI Variable Text" : "Segoe UI", 13.5f, FontStyle.Bold, GraphicsUnit.Pixel);
+                using var small = new Font(fluent || revera ? "Segoe UI Variable Text" : "Segoe UI", fluent ? 12 : revera ? 12.5f : 13, revera ? FontStyle.Regular : FontStyle.Bold, GraphicsUnit.Pixel);
+                using var text = new SolidBrush(Color.FromArgb(revera ? 245 : 240, Color.White));
+                using var muted = new SolidBrush(Color.FromArgb(revera ? 195 : 210, Color.White));
                 using var shadow = new SolidBrush(Color.FromArgb(140, Color.Black));
                 using var format = new StringFormat { Trimming = StringTrimming.None, FormatFlags = StringFormatFlags.NoWrap };
                 var label = new RectangleF(218, 12, logicalWidth - 224, 23);
                 g.DrawString(status, title, shadow, new RectangleF(label.X, label.Y + 1, label.Width, label.Height), format);
                 g.DrawString(status, title, text, label, format);
-                g.DrawString(_controller.IsBusy ? "Применяем" : "Ryzen Temp", small, muted, new RectangleF(218, 33, logicalWidth - 224, 20), format);
+                var subRect = new RectangleF(218, 33, logicalWidth - 224, 20);
+                if (revera) g.DrawString(_controller.IsBusy ? "Применяем" : "Ryzen Control", small, shadow, new RectangleF(subRect.X, subRect.Y + 1, subRect.Width, subRect.Height), format);
+                g.DrawString(_controller.IsBusy ? "Применяем" : "Ryzen Control", small, muted, subRect, format);
             }
         }
         if (RenderDiagnosticPath != null) bitmap.Save(RenderDiagnosticPath, ImageFormat.Png);
@@ -345,6 +593,23 @@ sealed class DesktopWidgetForm : Form
         };
         using var pen = new Pen(rim, 1.2f);
         g.DrawPath(pen, path);
+    }
+
+    static Color SelectedGlyphColor(bool fluent) => fluent ? Color.FromArgb(39, 35, 46) : Color.FromArgb(23, 22, 28);
+    static Color InactiveGlyphColor(int index, bool fluent) => fluent && index != 2 ? Color.FromArgb(245, 245, 247) : Color.FromArgb(250, Color.White);
+
+    static void DrawModeIcon(Graphics g, int index, RectangleF rect, Color color, bool fluent)
+    {
+        if (fluent && index != 2)
+        {
+            using var candidate = new Font("Segoe Fluent Icons", 22, FontStyle.Regular, GraphicsUnit.Pixel);
+            using var icons = candidate.Name == "Segoe Fluent Icons" ? (Font)candidate.Clone() : new Font("Segoe MDL2 Assets", 22, FontStyle.Regular, GraphicsUnit.Pixel);
+            using var ink = new SolidBrush(color);
+            using var centered = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+            // Installed Windows font only; no font files redistributed.
+            g.DrawString(new[] { "\uE859", "\uE708", "\uE793", "\uE945" }[index], icons, ink, rect, centered);
+        }
+        else DrawGlyph(g, index, rect, color);
     }
 
     // Geometry follows the approved 20×20 SVG glyphs, not font/emoji substitutes.
@@ -425,6 +690,7 @@ sealed class DesktopWidgetForm : Form
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)] struct Blend { public byte Op, Flags, Alpha, Format; }
+    [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint action, uint param, ref int value, uint winIni);
     [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr hwnd);
     [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
     [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
@@ -443,7 +709,7 @@ sealed class DesktopWidgetForm : Form
     }
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { _controller.StateChanged -= RefreshGlass; _controller.SettingsChanged -= SyncSettings; _timer.Dispose(); }
+        if (disposing) { _controller.StateChanged -= OnControllerStateChanged; _controller.SettingsChanged -= SyncSettings; _animTimer.Dispose(); _timer.Dispose(); }
         base.Dispose(disposing);
     }
 }

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ryzen Temp</title>
+<title>Ryzen Control</title>
 <style>
 /* Approved v5: neutral, low-saturation glass; native host supplies desktop blur.
    No wallpaper screenshots, fake CPU readings, external fonts or network assets. */
@@ -15,7 +15,7 @@ button,input,select{font:inherit}
 button{color:inherit;cursor:pointer;border:0;text-align:left}
 button:disabled,input:disabled{cursor:default;opacity:.42}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #fff;outline-offset:3px}
-button:hover:not(:disabled):where(:not(.swatch,.switch)){background-color:rgba(255,255,255,.12)}
+button:hover:not(:disabled):where(:not(.swatch,.switch,.mode)){background-color:rgba(255,255,255,.12)}
 :is(.swatch,.switch):hover:not(:disabled,:focus-visible,[aria-pressed=true]){outline:1px solid var(--muted);outline-offset:2px}
 button:active:not(:disabled){filter:brightness(.86)}
 button,input,select{transition:background-color .12s}
@@ -33,8 +33,10 @@ button,input,select{transition:background-color .12s}
 .mode{display:flex;align-items:center;gap:10px;padding:10px;height:60px;min-width:0}
 .circle{width:34px;height:34px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.10);box-shadow:inset 0 1px 1px rgba(255,255,255,.35),0 1px 4px rgba(0,0,0,.2)}
 .mode strong{display:block;font-size:13px;font-weight:600;white-space:nowrap}.mode small{display:block;font-size:11px;color:var(--muted);margin-top:1px}
-.mode.on{background:rgba(255,255,255,.13)}.mode.on .circle{background:linear-gradient(180deg,#fff,#e9e8ef);color:#1c1c1e}
-.mode.wait .circle{outline:1.5px solid rgba(255,255,255,.8);outline-offset:2px}
+.mode.on{position:relative;z-index:1;background:rgba(255,255,255,.13)}.mode.on .circle{background:linear-gradient(180deg,#fff,#e9e8ef);color:#1c1c1e}
+.mode.on:not(:disabled) .circle{cursor:grab;touch-action:none}
+.mode.on:not(:disabled) .circle.dragging{cursor:grabbing}
+body.mode-dragging .mode.on:active{filter:none;transform:none}
 .quick{margin-top:8px;overflow:hidden}
 .quick .row{min-height:44px}
 #restore{border-bottom-left-radius:inherit;border-bottom-right-radius:inherit;outline-offset:-4px}
@@ -174,6 +176,19 @@ body.windows11{--text:#f5f5f7;--muted:#b9b8c3;--line:#3d3a44;--surface:#302e37;-
 .windows11 .g[data-icon=half]:after,.windows11 .g[data-icon=exit]:after{display:none}
 .windows11 .g[data-icon=exit] svg:not(.fluent-exit){display:none}
 
+/* Optional Revera Liquid Glass theme (crystal-obsidian glass + luminous glass pills). */
+.revera-glass .glass{background:rgba(20,20,28,.44);backdrop-filter:blur(28px) saturate(175%) brightness(1.02);-webkit-backdrop-filter:blur(28px) saturate(175%) brightness(1.02);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 18px 36px rgba(0,0,0,.26)}
+.revera-glass .glass:before{background:linear-gradient(170deg,rgba(255,255,255,.10),transparent 34%,rgba(255,255,255,.03) 100%)}
+.revera-glass .glass:after{background:linear-gradient(135deg,rgba(255,255,255,.64),rgba(255,255,255,.08) 26%,rgba(255,255,255,.02) 50%,rgba(255,255,255,.08) 74%,rgba(255,255,255,.54))}
+.revera-glass #settings-page{background:rgba(20,20,28,.58)}
+.revera-glass .group,.revera-glass .mode{background:rgba(255,255,255,.055);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),inset 0 -1px 0 rgba(255,255,255,.04)}
+.revera-glass .mode{transition:background-color .14s,box-shadow .14s,transform .12s}
+.revera-glass .mode:active:not(:disabled){transform:scale(.985)}
+.revera-glass .mode.on{background:linear-gradient(180deg,rgba(255,255,255,.19),rgba(232,238,255,.10));box-shadow:inset 0 1px 0 rgba(255,255,255,.46),inset 0 -1px 0 rgba(255,255,255,.16)}
+.revera-glass .mode.on .circle{background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(235,240,255,.14));color:#fff;box-shadow:inset 0 1px 1px rgba(255,255,255,.62),0 2px 8px rgba(0,0,0,.22)}
+.revera-glass .mode.on strong{color:#fff}
+.revera-glass .style-options{background:rgba(20,20,28,.88);border-color:rgba(255,255,255,.22);backdrop-filter:blur(28px) saturate(175%)}
+
 /* A wrapped title needs three lines including its subtitle, even in the error layout. */
 @media(max-width:350px){
  #home-page .mode{gap:6px;padding-inline:6px;min-height:56px}
@@ -185,8 +200,8 @@ body.windows11{--text:#f5f5f7;--muted:#b9b8c3;--line:#3d3a44;--surface:#302e37;-
 </style>
 </head>
 <body>
-<section id="home-page" class="glass" tabindex="0" aria-label="Основное меню Ryzen Temp">
- <header id="main-bar" class="main-header"><span>Ryzen Temp</span><span id="active-name" role="status">Не определён</span></header>
+<section id="home-page" class="glass" tabindex="0" aria-label="Основное меню Ryzen Control">
+ <header id="main-bar" class="main-header"><span>Ryzen Control</span><span id="active-name" role="status">Не определён</span></header>
  <div id="grid" class="grid" aria-label="Режимы питания"></div>
  <div class="group quick">
   <div class="row"><span class="g" data-icon="widget"></span><label id="widget-main-label">Виджет на рабочем столе</label><button id="sw-widget" class="switch" role="switch" aria-checked="true" aria-labelledby="widget-main-label"></button></div>
@@ -194,7 +209,7 @@ body.windows11{--text:#f5f5f7;--muted:#b9b8c3;--line:#3d3a44;--surface:#302e37;-
  </div>
  <nav class="menu" aria-label="Приложение">
   <button id="nav-settings"><span class="g" data-icon="gear"></span>Настройки…</button>
-  <button id="exit-main"><span class="g" data-icon="exit"></span>Выйти из Ryzen Temp</button>
+  <button id="exit-main"><span class="g" data-icon="exit"></span>Выйти из Ryzen Control</button>
  </nav>
  <div id="script-warn" class="warning" hidden><span>Не найден скрипт. </span><button id="connect-main">Подключить RyzenAdj…</button></div>
  <div id="preview-note" class="warning" hidden>Предпросмотр · режимы не применяются</div>
@@ -206,7 +221,7 @@ body.windows11{--text:#f5f5f7;--muted:#b9b8c3;--line:#3d3a44;--surface:#302e37;-
    <h2 id="appearance-heading" class="section-title">Виджет</h2>
    <div class="group">
     <div class="row"><span class="ic"><span class="g" data-icon="widget"></span></span><label id="widget-settings-label">Показывать на рабочем столе</label><button id="sw-widget-settings" class="switch" role="switch" aria-checked="true" aria-labelledby="widget-settings-label"></button></div>
-    <div class="row indent"><label id="style-label" for="style-trigger">Стиль</label><select id="widget-style" hidden aria-hidden="true"><option value="black">Чёрный · без жидкого стекла</option><option value="black-tint">Чёрный + цвет обоев</option><option value="clear-glass">Жидкое стекло</option><option value="wallpaper-glass" selected>Жидкое стекло + цвет обоев</option><option value="frost">Матовое стекло</option><option value="buttons">Только кнопки</option><option value="windows11">Windows 11</option></select><button id="style-trigger" class="style-trigger" role="combobox" aria-labelledby="style-label style-value" aria-haspopup="listbox" aria-expanded="false" aria-controls="style-options"><span id="style-value"></span></button></div>
+    <div class="row indent"><label id="style-label" for="style-trigger">Стиль</label><select id="widget-style" hidden aria-hidden="true"><option value="black">Чёрный · без жидкого стекла</option><option value="black-tint">Чёрный + цвет обоев</option><option value="clear-glass">Жидкое стекло</option><option value="wallpaper-glass" selected>Жидкое стекло + цвет обоев</option><option value="frost">Матовое стекло</option><option value="buttons">Только кнопки</option><option value="windows11">Windows 11</option><option value="revera-glass">Жидкое стекло · Revera</option></select><button id="style-trigger" class="style-trigger" role="combobox" aria-labelledby="style-label style-value" aria-haspopup="listbox" aria-expanded="false" aria-controls="style-options"><span id="style-value"></span></button></div>
     <div class="row indent color-row"><div class="label">Цвет<span class="sub" id="color-hint">Из обоев, обновится сам при смене обоев</span></div><div class="colors" role="group" aria-label="Цвет виджета"><button id="color-neutral" class="swatch" style="--color:#141218" aria-label="Нейтральный чёрный" aria-pressed="false"></button><div id="wallpaper-colors" class="colors"></div><label class="color-picker">Свой…<input id="custom-color" type="color" value="#7c8294" aria-label="Свой цвет виджета"></label></div></div>
     <div class="row indent auto-row"><label id="smart-label">Умная прозрачность<span class="sub">Плотнее над яркими местами обоев, прозрачнее над тёмными</span></label><button id="sw-smart" class="switch" role="switch" aria-checked="true" aria-labelledby="smart-label"></button></div>
     <div class="row indent"><label for="opacity">Прозрачность</label><input id="opacity" type="range" min="10" max="75" step="1" aria-describedby="opacity-value"><output id="opacity-value" for="opacity">авто</output></div>
@@ -277,7 +292,136 @@ function navigate(page,notify=false){
 }
 // Compatibility API: sections remain grouped, never replaced with a dashboard/tab strip.
 function selectTab(tab){if(currentPage!=='settings')navigate('settings');if(tab==='connection')$('connection-panel').scrollIntoView({block:'start'});else $('settings-scroll').scrollTop=0}
-function apply(key){if(!state.busy&&!state.previewOnly){dismissToast();state.busy=true;state.busyKey=key;render();send({cmd:'applyProfile',key})}}
+function apply(key){if(!state.previewOnly){dismissToast();state.busy=true;state.busyKey=key;render();send({cmd:'applyProfile',key})}}
+// Selected mode circle = horizontal drag handle. Motion uses translate3d only.
+const SWITCH_MS=200,SNAP_MS=180,FOLLOW_TAU=38,GRID_PAD=2;
+const EASE_OUT=t=>1-Math.pow(1-t,3);
+const reducedMotion=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+const shownModeKey=()=>state.busy&&state.busyKey!=null?String(state.busyKey):String(state.activeKey);
+let handleEl=null,handleX=0,handleY=0,followRaf=0,followLast=0,easeRaf=0,easeState=null,dragState=null,pendingFrom=null,clickGuard=false,clickGuardTimer=0;
+function setHandleTransform(el,x,y){if(el)el.style.transform=Math.abs(x)<.05&&Math.abs(y)<.05?'':`translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,0)`}
+function stopFollow(){if(followRaf){cancelAnimationFrame(followRaf);followRaf=0}}
+function stopEase(){if(easeRaf){cancelAnimationFrame(easeRaf);easeRaf=0}easeState=null}
+function easeTick(now){
+ easeRaf=0;const a=easeState;if(!a)return;
+ const t=a.duration<=0?1:Math.max(0,Math.min(1,(now-a.start)/a.duration)),e=EASE_OUT(t);
+ handleX=a.fromX+(a.toX-a.fromX)*e;handleY=a.fromY+(a.toY-a.fromY)*e;
+ setHandleTransform(handleEl,handleX,handleY);
+ if(t<1){easeRaf=requestAnimationFrame(easeTick);return}
+ easeState=null;if(a.done)a.done();
+}
+function animateHandle(fromX,fromY,toX,toY,duration,done){
+ stopEase();
+ if(reducedMotion()||(Math.abs(fromX-toX)<.05&&Math.abs(fromY-toY)<.05)){handleX=toX;handleY=toY;setHandleTransform(handleEl,toX,toY);if(done)done();return}
+ handleX=fromX;handleY=fromY;setHandleTransform(handleEl,fromX,fromY);
+ easeState={fromX,fromY,toX,toY,start:performance.now(),duration,done};
+ easeRaf=requestAnimationFrame(easeTick);
+}
+function followTick(now){
+ followRaf=0;const d=dragState;if(!d)return;
+ const dt=followLast?Math.min(48,Math.max(0,now-followLast)):16;followLast=now;
+ const k=reducedMotion()?1:1-Math.exp(-dt/FOLLOW_TAU);
+ handleX+=(d.targetX-handleX)*k;handleY=d.targetY;
+ if(Math.abs(d.targetX-handleX)<.05)handleX=d.targetX;
+ setHandleTransform(handleEl,handleX,handleY);
+ if(handleX!==d.targetX)followRaf=requestAnimationFrame(followTick);
+}
+function scheduleFollow(){if(followRaf||!dragState)return;followLast=0;followRaf=requestAnimationFrame(followTick)}
+function syncHandle(shownKey){
+ const next=shownKey==null?null:document.querySelector('.mode[data-k="'+shownKey+'"] .circle');
+ if(next===handleEl)return;
+ let from=pendingFrom;pendingFrom=null;
+ if(!from&&handleEl&&handleEl.isConnected){const r=handleEl.getBoundingClientRect();from={x:r.left+r.width/2,y:r.top+r.height/2}}
+ if(dragState)detachDrag();
+ stopFollow();stopEase();
+ const prev=handleEl;
+ if(prev&&prev!==next){prev.style.transform='';prev.classList.remove('dragging')}
+ handleEl=next;handleX=0;handleY=0;
+ if(!next)return;
+ next.style.transform='';next.classList.remove('dragging');
+ if(!from)return;
+ const r=next.getBoundingClientRect(),dx=from.x-(r.left+r.width/2),dy=from.y-(r.top+r.height/2);
+ if(Math.abs(dx)<.5&&Math.abs(dy)<.5)return;
+ animateHandle(dx,dy,0,0,SWITCH_MS);
+}
+function dragGeometry(circle){
+ const gr=$('grid').getBoundingClientRect(),cr=circle.getBoundingClientRect();
+ const left=cr.left-handleX,top=cr.top-handleY,width=cr.width,height=cr.height;
+ return {baseCx:left+width/2,baseCy:top+height/2,min:gr.left+GRID_PAD-left,max:gr.right-GRID_PAD-(left+width)};
+}
+function refreshDragGeometry(){
+ if(!dragState)return;
+ const g=dragGeometry(dragState.circle);
+ dragState.baseCx=g.baseCx;dragState.baseCy=g.baseCy;dragState.min=g.min;dragState.max=g.max;
+ dragState.targetX=Math.max(g.min,Math.min(g.max,dragState.targetX));
+}
+function detachDrag(){
+ const d=dragState;if(!d)return null;dragState=null;
+ d.circle.removeEventListener('pointermove',onDragMove);
+ d.circle.removeEventListener('pointerup',onDragEnd);
+ d.circle.removeEventListener('pointercancel',onDragEnd);
+ d.circle.removeEventListener('lostpointercapture',onLostCapture);
+ try{if(d.circle.hasPointerCapture(d.pointerId))d.circle.releasePointerCapture(d.pointerId)}catch{}
+ d.circle.classList.remove('dragging');document.body.classList.remove('mode-dragging');stopFollow();
+ return d;
+}
+function startDrag(e,circle){
+ if(handleEl!==circle){stopEase();stopFollow();if(handleEl)handleEl.style.transform='';handleEl=circle;handleX=0;handleY=0}
+ stopEase();
+ const g=dragGeometry(circle);
+ dragState={pointerId:e.pointerId,circle,startX:e.clientX,startOffsetX:handleX,targetX:Math.max(g.min,Math.min(g.max,handleX)),targetY:handleY,moved:false,baseCx:g.baseCx,baseCy:g.baseCy,min:g.min,max:g.max};
+ document.body.classList.add('mode-dragging');circle.classList.add('dragging');
+ clickGuard=true;
+ try{circle.setPointerCapture(e.pointerId)}catch{}
+ circle.addEventListener('pointermove',onDragMove);
+ circle.addEventListener('pointerup',onDragEnd);
+ circle.addEventListener('pointercancel',onDragEnd);
+ circle.addEventListener('lostpointercapture',onLostCapture);
+}
+function onDragMove(e){
+ const d=dragState;if(!d||e.pointerId!==d.pointerId)return;
+ if(e.clientX!==d.startX)d.moved=true;
+ d.targetX=Math.max(d.min,Math.min(d.max,d.startOffsetX+e.clientX-d.startX));
+ scheduleFollow();
+}
+function onDragEnd(e){
+ const d=dragState;if(!d||e.pointerId!==d.pointerId)return;
+ finishDrag(e.type!=='pointercancel');
+}
+function onLostCapture(e){
+ const d=dragState;if(!d||e.pointerId!==d.pointerId)return;
+ finishDrag(true);
+}
+function finishDrag(commit){
+ const d=detachDrag();if(!d)return;
+ clearTimeout(clickGuardTimer);clickGuardTimer=setTimeout(()=>{clickGuard=false},0);
+ if(!commit||state.previewOnly||!d.moved){animateHandle(handleX,handleY,0,0,SNAP_MS);return}
+ const dropX=d.baseCx+d.targetX,dropY=d.baseCy+d.targetY;
+ let best=null,bestDistance=Infinity;
+ document.querySelectorAll('.mode').forEach(b=>{
+  const c=b.querySelector('.circle'),r=c.getBoundingClientRect();
+  const cx=r.left+r.width/2-(c===handleEl?handleX:0),cy=r.top+r.height/2-(c===handleEl?handleY:0);
+  const distance=(cx-dropX)**2+(cy-dropY)**2;
+  if(distance<bestDistance){bestDistance=distance;best=b}
+ });
+ if(!best||best.dataset.k===shownModeKey()){animateHandle(handleX,handleY,0,0,SNAP_MS);return}
+ pendingFrom={x:d.baseCx+handleX,y:d.baseCy+handleY};
+ apply(best.dataset.k);
+}
+$('grid').addEventListener('pointerdown',e=>{
+ if(e.button!==0||!e.isPrimary||dragState)return;
+ const circle=e.target.closest('.circle');if(!circle)return;
+ const mode=circle.closest('.mode');
+ if(!mode||!mode.classList.contains('on')||mode.disabled||state.previewOnly)return;
+ e.preventDefault();
+ startDrag(e,circle);
+});
+document.addEventListener('pointerdown',()=>{if(!dragState)clickGuard=false},true);
+document.addEventListener('click',e=>{
+ if(!clickGuard)return;
+ clickGuard=false;e.preventDefault();e.stopPropagation();
+},true);
+window.addEventListener('blur',()=>{if(dragState)finishDrag(true)});
 function appearance(patch){Object.assign(state,patch);render();send({cmd:'setAppearance',...patch})}
 function toggleWidget(){send({cmd:'setWidgetEnabled',enabled:!state.widgetEnabled})}
 function setSwitch(id,value){$(id).setAttribute('aria-checked',String(!!value))}
@@ -294,6 +438,17 @@ function applyMenuTint(){
   base=base.map((v,i)=>Math.round(v*.9+(grey+(color[i]-grey)*.16)*.1));
  }
  document.documentElement.style.setProperty('--glass-rgb',base.join(','));
+ let best=null,bestChroma=0.06;
+ colors.forEach(hex=>{const [r,g,b]=rgb(hex).map(v=>v/255);const c=Math.max(r,g,b)-Math.min(r,g,b);if(c>=bestChroma){bestChroma=c;best=[r,g,b]}});
+ let accent='#ff4f7b';
+ if(best){
+  const [r,g,b]=best,mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;
+  let l=(mx+mn)/2,s=d?d/(1-Math.abs(2*l-1)):0,h=0;
+  if(d){h=mx===r?((g-b)/d+(g<b?6:0))/6:mx===g?((b-r)/d+2)/6:((r-g)/d+4)/6}
+  s=Math.min(.92,Math.max(.62,s*1.4));l=Math.min(.70,Math.max(.58,l));
+  accent=`hsl(${Math.round(h*360)} ${Math.round(s*100)}% ${Math.round(l*100)}%)`;
+ }
+ document.documentElement.style.setProperty('--revera-accent',accent);
 }
 function renderColors(){
  const colors=(Array.isArray(state.wallpaperColors)?state.wallpaperColors:[]).filter(validColor).slice(0,4);
@@ -308,10 +463,12 @@ function renderColors(){
  document.querySelectorAll('[data-color]').forEach((b,i)=>b.setAttribute('aria-pressed',String(state.wallpaperColor&&i===nearest)));
  pressed('color-neutral',!state.wallpaperColor&&state.customColor.toLowerCase()==='#141218');
  const fluent=state.widgetStyle==='windows11';
- const untinted=fluent||['black','clear-glass'].includes(state.widgetStyle);
+ const revera=state.widgetStyle==='revera-glass';
+ const untinted=fluent||['black','clear-glass','revera-glass'].includes(state.widgetStyle);
  document.querySelectorAll('.swatch,#custom-color').forEach(el=>el.disabled=untinted);
- $('tint-wallpaper').disabled=$('tint-neutral').disabled=fluent;
+ $('tint-wallpaper').disabled=$('tint-neutral').disabled=fluent||revera;
  $('color-hint').textContent=fluent?'Windows 11 · приглушённый нейтральный материал':
+  revera?'Revera · чистое жидкое стекло с преломлением и дисперсией':
   state.widgetStyle==='black'?'Цвет доступен в «Чёрный + цвет обоев»':
   untinted?'Выбери «Жидкое стекло + цвет обоев»':
   state.wallpaperColor?'Из обоев, обновится сам при смене обоев':'Свой цвет, не зависит от обоев';
@@ -322,20 +479,23 @@ document.querySelectorAll('[data-icon]').forEach(el=>el.dataset.fluent=FLUENT[el
 document.querySelectorAll('[data-icon=exit]').forEach(el=>el.insertAdjacentHTML('beforeend','<svg class="fluent-exit" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H3v14h5M11 5l5 5-5 5M6 10h10"/></svg>'));
 function render(){
  document.body.classList.toggle('windows11',state.widgetStyle==='windows11');
+ document.body.classList.toggle('revera-glass',state.widgetStyle==='revera-glass');
  $('widget-corner').value=state.widgetCorner;
  $('sw-locked').disabled=state.widgetCorner!=='free';
  applyMenuTint();
- const mode=MODES.find(m=>m[0]===String(state.activeKey));
- $('active-name').textContent=state.busy?'Переключаем…':mode?.[1]||'Не определён';
- document.querySelectorAll('.mode').forEach(b=>{const on=b.dataset.k===String(state.activeKey);b.classList.toggle('on',on);b.classList.toggle('wait',state.busy&&b.dataset.k===String(state.busyKey));b.setAttribute('aria-pressed',String(on));b.disabled=state.busy||state.previewOnly});
- $('grid').setAttribute('aria-busy',String(!!state.busy));$('restore').disabled=state.busy||state.previewOnly;
+ const shownKey=state.busy&&state.busyKey!=null?String(state.busyKey):String(state.activeKey);
+ const mode=MODES.find(m=>m[0]===shownKey);
+ $('active-name').textContent=state.busy?(mode?mode[1]+'…':'Переключаем…'):mode?.[1]||'Не определён';
+ document.querySelectorAll('.mode').forEach(b=>{const on=b.dataset.k===shownKey;b.classList.toggle('on',on);b.classList.toggle('wait',state.busy&&b.dataset.k===String(state.busyKey));b.setAttribute('aria-pressed',String(on));b.disabled=state.previewOnly});
+ syncHandle(shownKey);if(dragState)refreshDragGeometry();
+ $('grid').setAttribute('aria-busy',String(!!state.busy));$('restore').disabled=state.previewOnly;
  setSwitch('sw-widget',state.widgetEnabled);setSwitch('sw-widget-settings',state.widgetEnabled);setSwitch('sw-smart',state.smartTransparency);setSwitch('sw-label',state.widgetLabel);setSwitch('sw-locked',state.widgetLocked);
  $('widget-style').value=state.widgetStyle;
  $('style-value').textContent=$('widget-style').selectedOptions[0]?.textContent||'Выбрать стиль';
  document.querySelectorAll('.style-option').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.value===state.widgetStyle)));
  setSwitch('sw-pause',state.pauseWidgetUnderLoad);
  $('switch-timing').textContent=Number.isFinite(state.lastApplyMilliseconds)?'Последнее применение: '+(state.lastApplyMilliseconds/1000).toLocaleString('ru-RU',{maximumFractionDigits:2})+' с · вместе с внешним скриптом.':'Скорость применения зависит от внешнего скрипта RyzenAdj.';
- const smartApplicable=['wallpaper-glass','frost'].includes(state.widgetStyle);
+ const smartApplicable=['wallpaper-glass','frost','revera-glass'].includes(state.widgetStyle);
  const densityApplicable=!['clear-glass','buttons','windows11'].includes(state.widgetStyle);
  $('sw-smart').disabled=!smartApplicable;
  $('opacity').disabled=(smartApplicable&&state.smartTransparency)||!densityApplicable;
@@ -403,7 +563,7 @@ $('style-trigger').onkeydown=e=>{
  }else if(e.key==='Tab')closeStyles();
 };
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('#style-trigger,#style-options'))closeStyles()});
-$('settings-scroll').addEventListener('scroll',()=>closeStyles());window.addEventListener('resize',()=>closeStyles());
+$('settings-scroll').addEventListener('scroll',()=>closeStyles());window.addEventListener('resize',()=>{closeStyles();if(dragState)refreshDragGeometry()});
 $('sw-pause').onclick=()=>appearance({pauseWidgetUnderLoad:!state.pauseWidgetUnderLoad});
 $('sw-smart').onclick=()=>appearance({smartTransparency:!state.smartTransparency});
 $('sw-label').onclick=()=>appearance({widgetLabel:!state.widgetLabel});

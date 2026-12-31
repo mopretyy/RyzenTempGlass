@@ -174,6 +174,40 @@ public class BehaviorTests
         Assert.Null(c.ActiveProfile);
     }
 
+    [Fact]
+    public async Task ApplyProfileAsync_WhileBusy_RetargetsImmediatelyAndRunsLatest()
+    {
+        using var fixture = new ScriptFixture();
+        var logPath = Path.Combine(fixture.Root, "calls.log");
+        fixture.Script($$"""
+            Add-Content -LiteralPath '{{logPath.Replace("'", "''")}}' -Value $ApplyProfile
+            Start-Sleep -Milliseconds 350
+            '{"Status":"ACTIVE","Detail":"OK"}' | Set-Content -LiteralPath $ResultPath
+            """);
+        var c = new RyzenController(new AppSettings { RyzenAdjPath = fixture.Root });
+
+        var t1 = c.ApplyProfileAsync("1");
+        await Task.Delay(80);
+        Assert.True(c.IsBusy);
+        Assert.Equal("1", c.BusyKey);
+
+        var t2 = c.ApplyProfileAsync("2");
+        Assert.Equal("2", c.BusyKey);
+
+        var t3 = c.ApplyProfileAsync("3");
+        Assert.Equal("3", c.BusyKey);
+
+        var results = await Task.WhenAll(t1, t2, t3);
+        Assert.Equal("SUPERSEDED", results[1].Status);
+        Assert.True(results[2].Success);
+        Assert.Equal("3", c.ActiveProfile);
+        Assert.False(c.IsBusy);
+        Assert.Null(c.BusyKey);
+
+        var calls = File.ReadAllLines(logPath);
+        Assert.Equal(new[] { "1", "3" }, calls);
+    }
+
     sealed class ScriptFixture : IDisposable
     {
         public string Root { get; } = Path.Combine(Path.GetTempPath(), "rtg-tests-" + Guid.NewGuid().ToString("N"));
